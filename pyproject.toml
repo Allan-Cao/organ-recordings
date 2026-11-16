@@ -1,0 +1,15 @@
+[project]
+name = "organ-recordings"
+version = "0.1.0"
+description = "Make YouTube videos (slides + audio) from organ recordings"
+requires-python = ">=3.12"
+dependencies = ["pillow"]
+
+[dependency-groups]
+dev = ["ruff"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

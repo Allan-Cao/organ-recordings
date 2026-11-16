@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# organ-recordings: media and generated files
+*.wav
+*.flac
+*.aiff
+*.aif
+*.mp3
+*.m4a
+*.mkv
+*/slides/
