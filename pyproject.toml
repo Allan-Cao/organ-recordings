@@ -1,15 +1,24 @@
 [project]
 name = "organ-recordings"
 version = "0.1.0"
-description = "Make YouTube videos (slides + audio) from organ recordings"
+description = "Make YouTube videos from organ recordings: slides, or a blurred, synced phone/camera video with lyrics"
 requires-python = ">=3.12"
-dependencies = ["pillow"]
+dependencies = [
+    "numpy>=2.5.5",
+    "pillow",
+]
 
 [dependency-groups]
-dev = ["ruff"]
+dev = [
+    "pytest>=9.2.0",
+    "ruff",
+]
 
 [tool.ruff]
 line-length = 120
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

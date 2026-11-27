@@ -231,3 +231,7 @@ __marimo__/
 *.m4a
 *.mkv
 */slides/
+*.mp4
+*.mov
+*.m4v
+*/subtitles/
