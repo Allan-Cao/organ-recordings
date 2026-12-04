@@ -67,6 +67,8 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
   pending until it has another `*.mkv`. Inputs are `.mp4/.mov/.m4v` only, never `.mkv`.
 - A section the video doesn't overlap at all would give ffmpeg no frames; `hymn.coverage()` guards against it,
   using the video stream's duration (`probe_duration(video, "v:0")`, falling back to the container's).
+- ffmpeg features: `main()` calls `require_ffmpeg()` before a build (ass, xfade, gblur, tpad, libx264; `make_video()` adds
+  zscale, tonemap for HDR), exits listing what is missing; `ffmpeg_features()` probes `-filters`/`-encoders` once.
 - Crops: at least `MIN_CROP` (64) px each side, checked in `hymn.box()` and, after trimming to the output aspect,
   in `video.framing()`.
 - Errors: a failed ffprobe/ffmpeg (corrupt/unreadable file; the probes also raise `CalledProcessError` when a

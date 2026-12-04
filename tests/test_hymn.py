@@ -189,6 +189,40 @@ def test_main_reports_unreadable_media(tmp_path, monkeypatch):
     assert "'v.mp4' / 'a.wav'" in hymn.failed(error)
 
 
+def fake_features(monkeypatch, filters, encoders):
+    listing = {
+        "-filters": "Filters:\n T.. = Timeline support\n ... " + "\n ... ".join(f"{f} V->V  x" for f in filters),
+        "-encoders": "Encoders:\n V....D " + "\n V....D ".join(f"{e}  x" for e in encoders),
+    }
+    monkeypatch.setattr(subprocess, "check_output", lambda cmd, **kw: listing[cmd[-1]])
+    hymn.ffmpeg_features.cache_clear()
+
+
+def test_require_ffmpeg(monkeypatch):
+    fake_features(monkeypatch, ["ass", "xfade", "gblur"], ["libx264", "aac"])
+    hymn.require_ffmpeg(filters=("ass", "xfade"), encoders=("libx264",))
+    with pytest.raises(SystemExit, match="lacks the 'tpad' filter, the 'libx265' encoder. Install"):
+        hymn.require_ffmpeg(filters=("ass", "tpad"), encoders=("libx265", "aac"))
+    hymn.ffmpeg_features.cache_clear()
+
+
+def test_main_exits_when_ffmpeg_lacks_features(tmp_path, monkeypatch):
+    write_slides(tmp_path / "Hark")
+    fake_features(monkeypatch, ["gblur", "tpad"], ["aac"])
+    with pytest.raises(SystemExit, match="lacks the 'ass' filter, the 'xfade' filter, the 'libx264' encoder"):
+        run_main(monkeypatch, tmp_path / "Hark")
+    hymn.ffmpeg_features.cache_clear()
+
+
+def test_hdr_needs_zscale_and_tonemap(fake_ffmpeg, monkeypatch):
+    folder, _ = fake_ffmpeg
+    fake_features(monkeypatch, ["ass"], [])
+    monkeypatch.setattr(video, "probe_color", lambda p: {"color_transfer": "arib-std-b67", "pix_fmt": "yuv420p10le"})
+    with pytest.raises(SystemExit, match="lacks the 'zscale' filter, the 'tonemap' filter"):
+        hymn.generate(folder)
+    hymn.ffmpeg_features.cache_clear()
+
+
 def test_probe_duration_prefers_the_stream(tmp_path):
     clip = tmp_path / "c.mp4"
     lavfi = ["-f", "lavfi", "-i", "testsrc=s=64x64:d=1", "-f", "lavfi", "-i", "sine=d=3"]

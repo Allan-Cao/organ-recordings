@@ -237,6 +237,29 @@ def probe_duration(path, stream="a:0"):
     return duration
 
 
+@cache
+def ffmpeg_features():
+    """(filter names, encoder names) of the installed ffmpeg; probed once per run."""
+    names = [
+        {
+            line.split()[1]
+            for line in subprocess.check_output(["ffmpeg", "-hide_banner", what], text=True).splitlines()
+            if len(line.split()) > 1
+        }
+        for what in ("-filters", "-encoders")
+    ]
+    return names[0], names[1]
+
+
+def require_ffmpeg(filters=(), encoders=()):
+    """Exits naming everything the installed ffmpeg lacks of the given filters and encoders."""
+    have_filters, have_encoders = ffmpeg_features()
+    missing = [f"the '{f}' filter" for f in filters if f not in have_filters]
+    missing += [f"the '{e}' encoder" for e in encoders if e not in have_encoders]
+    if missing:
+        sys.exit(f"Your ffmpeg lacks {', '.join(missing)}. Install a full build of ffmpeg (with libass and libx264).")
+
+
 def failed(error):
     """Exit message for an ffmpeg/ffprobe run that failed, naming the files it read (e.g. a corrupt one)."""
     cmd = [str(a) for a in error.cmd]
@@ -403,6 +426,7 @@ def make_video(
 
     source, color = probe_size(video), probe_color(video)
     if color["color_transfer"] in HDR:
+        require_ffmpeg(filters=("zscale", "tonemap"))
         print(f"HDR video ({HDR[color['color_transfer']]}, {color['pix_fmt']}): tone-mapping it to SDR")
     subtitles = folder / "subtitles"
     subtitles.mkdir(exist_ok=True)
@@ -570,7 +594,8 @@ def main():
             parser.error("--no-portrait, --height and --preview are for building a folder, not setting one up")
         return create(audio[0], video[0] if video else None)
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        sys.exit("ffmpeg not found. Install it with: sudo apt install ffmpeg")
+        sys.exit("ffmpeg not found. Install ffmpeg (with ffprobe) with your system's package manager.")
+    require_ffmpeg(filters=("ass", "xfade", "gblur", "tpad"), encoders=("libx264",))
     if args.paths:
         if len(args.paths) > 1:
             parser.error("give one hymn folder to build")
