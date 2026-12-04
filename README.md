@@ -18,7 +18,7 @@ Run every command from the clone. Hymn folders live in `hymns/` (gitignored).
 
 Requires Linux, [uv](https://docs.astral.sh/uv/) and ffmpeg/ffprobe with libx264 and libass (`xfade`, `gblur`, `tpad`
 are built in), plus libzimg (`zscale`) for HDR clips; distro packages have them. The tool exits naming anything
-missing. CI tests the ffmpeg from Ubuntu's apt.
+missing. CI: Ubuntu 24.04 (ffmpeg 6.1).
 
 ## Workflow
 
@@ -36,8 +36,10 @@ missing. CI tests the ffmpeg from Ubuntu's apt.
 
    ```
    uv run hymn.py                  # pick from the `hymns/` folders with no .mkv yet
-   uv run hymn.py "<Title>"        # build that folder (any path)
+   uv run hymn.py "hymns/<Title>"  # build that folder (any folder path works)
    ```
+
+   `--preview` needs a video in the folder (slideshows exit with a message).
 
 ## slides.txt
 
