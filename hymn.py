@@ -210,6 +210,8 @@ def create(audio, video=None, title=None, subtitle=None):
     if video and (not video.is_file() or video.suffix.lower() not in VIDEO):
         sys.exit(f"Not a video file ({', '.join(sorted(VIDEO))}): {video}")
     title = (input("Hymn name: ") if title is None else title).strip()
+    if title.startswith("."):
+        sys.exit("The hymn name can't start with '.': it names the folder")
     folder = HYMNS / title.replace("/", "-")
     if not title:
         sys.exit("The hymn name can't be empty: it names the folder and the video")
@@ -218,6 +220,8 @@ def create(audio, video=None, title=None, subtitle=None):
     if subtitle is None:
         subtitle = input("Subtitle shown under the title (author / composer): ")
     subtitle = subtitle.strip()
+    if any(not c.isprintable() for c in title + subtitle):
+        sys.exit("The hymn name and subtitle can't contain control characters (e.g. a newline)")
     folder.mkdir(parents=True)
     shutil.copy2(audio, folder)
     if video:
@@ -245,14 +249,13 @@ def probe_duration(path, stream="a:0"):
 @cache
 def ffmpeg_features():
     """(filter names, encoder names) of the installed ffmpeg; probed once per run."""
-    names = [
-        {
-            line.split()[1]
-            for line in subprocess.check_output(["ffmpeg", "-hide_banner", what], text=True).splitlines()
-            if len(line.split()) > 1
-        }
-        for what in ("-filters", "-encoders")
-    ]
+    names = []
+    for what in ("-filters", "-encoders"):
+        try:
+            listing = subprocess.check_output(["ffmpeg", "-hide_banner", what], text=True)
+        except (subprocess.CalledProcessError, OSError) as e:
+            sys.exit(f"ffmpeg {what} failed: {e}")
+        names.append({line.split()[1] for line in listing.splitlines() if len(line.split()) > 1})
     return names[0], names[1]
 
 
@@ -393,6 +396,7 @@ def make_video(
     folder, meta, slides, audio, video, duration, portrait=True, height=None, preview=None, theme=DEFAULT, tags=None
 ):
     """Render the blurred lyrics video(s) from the folder's video; returns the output paths."""
+    require_ffmpeg(filters=("ass", "gblur"))
     options = video_options(meta)
     if options["offset"] is not None:
         offset, drift = options["offset"], options["drift"] or 0.0
@@ -598,7 +602,7 @@ def main():
         parser.error("--title and --subtitle are for setting up a hymn, not building a folder")
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         sys.exit("ffmpeg not found. Install ffmpeg (with ffprobe) with your system's package manager.")
-    require_ffmpeg(filters=("ass", "xfade", "gblur", "tpad"), encoders=("libx264",))
+    require_ffmpeg(filters=("xfade", "tpad"), encoders=("libx264",))
     if args.paths:
         if len(args.paths) > 1:
             parser.error("give one hymn folder to build")
@@ -610,7 +614,7 @@ def main():
         if not pending:
             sys.exit("No folders waiting for a video. Start one with: uv run hymn.py recording.wav [video.mp4]")
         for i, folder in enumerate(pending, 1):
-            print(f"{i}. {folder}")
+            print(f"{i}. {folder.name}")
         choice = input("Generate which? [1]: ").strip() or "1"
         while not (choice.isdigit() and 0 < int(choice) <= len(pending)):
             choice = input(f"Type a number from 1 to {len(pending)}: ").strip()

@@ -72,8 +72,8 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
   pending until it has another `*.mkv`. Inputs are `.mp4/.mov/.m4v` only, never `.mkv`.
 - A section the video doesn't overlap at all would give ffmpeg no frames; `hymn.coverage()` guards against it,
   using the video stream's duration (`probe_duration(video, "v:0")`, falling back to the container's).
-- ffmpeg features: `main()` calls `require_ffmpeg()` before a build (ass, xfade, gblur, tpad, libx264; `make_video()`
-  adds zscale, tonemap for HDR) and exits listing what is missing; `ffmpeg_features()` probes `-filters` and
+- ffmpeg features: `main()` calls `require_ffmpeg()` before a build (xfade, tpad, libx264; `make_video()`
+  adds ass, gblur, and zscale, tonemap for HDR) and exits listing what is missing; `ffmpeg_features()` probes `-filters` and
   `-encoders` once. Tests that run the real ffmpeg carry `@pytest.mark.ffmpeg(filters=..., encoders=...)`;
   `tests/conftest.py` skips them when it or a named filter/encoder is missing.
 - Crops: at least `MIN_CROP` (64) px each side, checked in `hymn.box()` and, after trimming to the output aspect,

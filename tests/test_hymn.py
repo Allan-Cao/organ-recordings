@@ -180,7 +180,7 @@ def test_main_routing(tmp_path, monkeypatch):
         run_main(monkeypatch, tmp_path / "Hrak")  # a mistyped folder isn't taken for a recording
 
 
-def test_main_lists_unbuilt_folders(tmp_path, monkeypatch):
+def test_main_lists_unbuilt_folders(tmp_path, monkeypatch, capsys):
     fake_features(monkeypatch, ["ass", "xfade", "gblur", "tpad"], ["libx264"])
     for name in ["A", "B", "C"]:
         write_slides(tmp_path / name)
@@ -190,9 +190,10 @@ def test_main_lists_unbuilt_folders(tmp_path, monkeypatch):
     answers = iter(["0", "3", "x", "", "2"])  # bad answers are asked again
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     assert run_main(monkeypatch)[0][1].name == "C"
+    assert str(tmp_path) not in capsys.readouterr().out
 
 
-@pytest.mark.ffmpeg
+@pytest.mark.ffmpeg(filters=("xfade", "tpad"), encoders=("libx264",))
 def test_main_reports_unreadable_media(tmp_path, monkeypatch):
     folder = tmp_path / "Hark"
     write_slides(folder)
@@ -230,14 +231,14 @@ def test_require_ffmpeg(monkeypatch):
 def test_main_exits_when_ffmpeg_lacks_features(tmp_path, monkeypatch):
     write_slides(tmp_path / "Hark")
     fake_features(monkeypatch, ["gblur", "tpad"], ["aac"])
-    with pytest.raises(SystemExit, match="lacks the 'ass' filter, the 'xfade' filter, the 'libx264' encoder"):
+    with pytest.raises(SystemExit, match="lacks the 'xfade' filter, the 'libx264' encoder"):
         run_main(monkeypatch, tmp_path / "Hark")
     hymn.ffmpeg_features.cache_clear()
 
 
 def test_hdr_needs_zscale_and_tonemap(fake_ffmpeg, monkeypatch):
     folder, _ = fake_ffmpeg
-    fake_features(monkeypatch, ["ass"], [])
+    fake_features(monkeypatch, ["ass", "gblur"], [])
     monkeypatch.setattr(hymn, "probe_color", lambda p: {"color_transfer": "arib-std-b67", "pix_fmt": "yuv420p10le"})
     with pytest.raises(SystemExit, match="lacks the 'zscale' filter, the 'tonemap' filter"):
         hymn.generate(folder)
@@ -271,7 +272,15 @@ def test_create_links_video(tmp_path, monkeypatch):
     assert "# crop_portrait: " in text and "\ntheme: hymnal\n" in text and "color" not in text
 
 
-@pytest.mark.parametrize(("title", "message"), [("", "can't be empty"), ("Hark", "Hark/' already exists")])
+@pytest.mark.parametrize(
+    ("title", "message"),
+    [
+        ("", "can't be empty"),
+        ("Hark", "Hark/' already exists"),
+        (".hidden", "can't start with '.'"),
+        ("A\nB", "control characters"),
+    ],
+)
 def test_create_bad_title(tmp_path, monkeypatch, title, message):
     monkeypatch.setattr(hymn, "HYMNS", tmp_path / "hymns")
     (tmp_path / "rec.wav").write_bytes(b"RIFF")
@@ -279,6 +288,24 @@ def test_create_bad_title(tmp_path, monkeypatch, title, message):
     monkeypatch.setattr("builtins.input", lambda _: title)
     with pytest.raises(SystemExit, match=message):
         hymn.create(tmp_path / "rec.wav")
+
+
+def test_create_rejects_control_characters_in_subtitle(tmp_path, monkeypatch):
+    monkeypatch.setattr(hymn, "HYMNS", tmp_path / "hymns")
+    (tmp_path / "rec.wav").write_bytes(b"RIFF")
+    with pytest.raises(SystemExit, match="control characters"):
+        hymn.create(tmp_path / "rec.wav", title="Hark", subtitle="a\nb")
+    assert not (tmp_path / "hymns" / "Hark").exists()
+
+
+def test_ffmpeg_features_failure_exits(monkeypatch):
+    def boom(cmd, **kw):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(subprocess, "check_output", boom)
+    hymn.ffmpeg_features.cache_clear()
+    with pytest.raises(SystemExit, match="ffmpeg -filters failed"):
+        hymn.ffmpeg_features()
 
 
 def test_create_preview_hint_is_shell_quoted(tmp_path, monkeypatch, capsys):
@@ -440,7 +467,7 @@ def test_video_flags_ignored_for_slideshow(fake_ffmpeg, monkeypatch, capsys):
 def test_hdr_video_is_tone_mapped(fake_ffmpeg, monkeypatch, capsys):
     folder, renders = fake_ffmpeg
     hlg = {"color_transfer": "arib-std-b67", "pix_fmt": "yuv420p10le"}
-    fake_features(monkeypatch, ["zscale", "tonemap"], [])
+    fake_features(monkeypatch, ["ass", "gblur", "zscale", "tonemap"], [])
     monkeypatch.setattr(hymn, "probe_color", lambda p: hlg)
     hymn.generate(folder, portrait=False)
     assert "HDR video (HLG, yuv420p10le): tone-mapping it to SDR" in capsys.readouterr().out
