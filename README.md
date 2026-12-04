@@ -101,7 +101,7 @@ Optional `slides.txt` header keys (listed, commented out, in the template):
 - If auto-sync fails it says so: set `offset:` by hand (a clap at the start helps both). HDR is tone-mapped to SDR.
 - To pick crop boxes, grab a still and measure it: `ffmpeg -ss 30 -i clip.mp4 -frames:v 1 still.png`
   (e.g. 4K: `crop: 960,540,1920,1080`, `crop_portrait: 1312,0,1216,2160`).
-- Rendering runs ~1.5-1.8x realtime per orientation at 1080p, ~4x slower at 4K: check with `--preview` first.
+- Rendering runs ~1.5-1.8x realtime per orientation at 1080p, ~4x slower at 4K (machine-dependent): check with `--preview` first.
 
 ## CLI flags
 
