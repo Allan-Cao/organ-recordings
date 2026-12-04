@@ -29,3 +29,6 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = [
+    "ffmpeg(filters=(), encoders=()): runs the real ffmpeg/ffprobe; skipped when they or the named filters/encoders are missing",
+]

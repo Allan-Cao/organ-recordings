@@ -1,6 +1,7 @@
 import argparse
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -152,11 +153,13 @@ def run_main(monkeypatch, *argv):
     monkeypatch.setattr(hymn, "create", lambda *a: calls.append(("create", *a)))
     monkeypatch.setattr(hymn, "generate", lambda folder, **kw: calls.append(("generate", folder, kw)))
     monkeypatch.setattr(sys, "argv", ["hymn.py", *map(str, argv)])
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")  # main() wants ffmpeg on the PATH
     hymn.main()
     return calls
 
 
 def test_main_routing(tmp_path, monkeypatch):
+    fake_features(monkeypatch, ["ass", "xfade", "gblur", "tpad"], ["libx264"])
     folder = tmp_path / "Hark"
     write_slides(folder)
     assert run_main(monkeypatch, folder, "--preview", "60+5", "--no-portrait") == [
@@ -178,6 +181,7 @@ def test_main_routing(tmp_path, monkeypatch):
 
 
 def test_main_lists_unbuilt_folders(tmp_path, monkeypatch):
+    fake_features(monkeypatch, ["ass", "xfade", "gblur", "tpad"], ["libx264"])
     for name in ["A", "B", "C"]:
         write_slides(tmp_path / name)
     touch(tmp_path / "A", "A.mkv")
@@ -188,6 +192,7 @@ def test_main_lists_unbuilt_folders(tmp_path, monkeypatch):
     assert run_main(monkeypatch)[0][1].name == "C"
 
 
+@pytest.mark.ffmpeg
 def test_main_reports_unreadable_media(tmp_path, monkeypatch):
     folder = tmp_path / "Hark"
     write_slides(folder)
@@ -197,6 +202,12 @@ def test_main_reports_unreadable_media(tmp_path, monkeypatch):
         hymn.main()
     error = subprocess.CalledProcessError(1, ["ffmpeg", "-ss", "3", "-i", "v.mp4", "-i", "a.wav", "out.mkv"])
     assert "'v.mp4' / 'a.wav'" in hymn.failed(error)
+
+
+@pytest.fixture(autouse=True)
+def fresh_ffmpeg_features():
+    yield
+    hymn.ffmpeg_features.cache_clear()
 
 
 def fake_features(monkeypatch, filters, encoders):
@@ -233,6 +244,7 @@ def test_hdr_needs_zscale_and_tonemap(fake_ffmpeg, monkeypatch):
     hymn.ffmpeg_features.cache_clear()
 
 
+@pytest.mark.ffmpeg
 def test_probe_duration_prefers_the_stream(tmp_path):
     clip = tmp_path / "c.mp4"
     lavfi = ["-f", "lavfi", "-i", "testsrc=s=64x64:d=1", "-f", "lavfi", "-i", "sine=d=3"]
@@ -428,6 +440,7 @@ def test_video_flags_ignored_for_slideshow(fake_ffmpeg, monkeypatch, capsys):
 def test_hdr_video_is_tone_mapped(fake_ffmpeg, monkeypatch, capsys):
     folder, renders = fake_ffmpeg
     hlg = {"color_transfer": "arib-std-b67", "pix_fmt": "yuv420p10le"}
+    fake_features(monkeypatch, ["zscale", "tonemap"], [])
     monkeypatch.setattr(hymn, "probe_color", lambda p: hlg)
     hymn.generate(folder, portrait=False)
     assert "HDR video (HLG, yuv420p10le): tone-mapping it to SDR" in capsys.readouterr().out
@@ -552,6 +565,7 @@ def test_crossfades_end_at_the_markers():
     assert cmd[cmd.index("-c:a") + 1] == "copy"
 
 
+@pytest.mark.ffmpeg(filters=("xfade", "tpad"), encoders=("libx264",))
 def test_slideshow_render(tmp_path, capsys):
     """A real (short) slideshow: one image per distinct page, as long as the audio, audio copied."""
     folder = tmp_path / "Hark"

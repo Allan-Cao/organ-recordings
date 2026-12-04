@@ -78,6 +78,7 @@ def test_unrelated_audio_has_low_confidence():
     assert r.confidence < sync.MIN_CONFIDENCE
 
 
+@pytest.mark.ffmpeg
 def test_find_sync_end_to_end(tmp_path):
     def write(path, x, rate=16000):
         with wave.open(str(path), "wb") as f:

@@ -118,6 +118,7 @@ def test_hdr_to_sdr():
         assert f"format=yuv420p,{BT709}" in graph(cmd)  # the frames' tags, which ffmpeg writes over the flags
 
 
+@pytest.mark.ffmpeg
 def test_dim_is_multiplicative(tmp_path):
     """A mid-grey frame comes out at (1 - dim) times its RGB value."""
     src, out = tmp_path / "g.png", tmp_path / "d.png"
@@ -131,12 +132,13 @@ def ffmpeg(*a):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True)
 
 
+@pytest.mark.ffmpeg(filters=("ass", "gblur"), encoders=("libx264",))
 @pytest.mark.parametrize(
     ("source", "orientation", "crop", "size"),
     [((360, 640), "landscape", None, (1920, 1080)), ((640, 360), "portrait", (300, 0, 200, 360), (1080, 1920))],
 )
 def test_render(tmp_path, source, orientation, crop, size):
-    d = tmp_path / "Höh, sei [Ehr]"
+    d = tmp_path / "Höh's: sei [Ehr]"
     d.mkdir()
     video, audio, ass, out = d / "v.mp4", d / "a.wav", d / "l y.ass", d / "out.mkv"
     w, h = source
@@ -157,6 +159,7 @@ def test_render(tmp_path, source, orientation, crop, size):
     assert v["codec_name"] == "h264"
 
 
+@pytest.mark.ffmpeg(filters=("zscale", "tonemap", "gblur"), encoders=("libx264", "libx265"))
 def test_render_hdr(tmp_path):
     """A 10-bit HLG HEVC clip renders to 8-bit BT.709, tagged so."""
     video, audio, out = tmp_path / "hlg.mp4", tmp_path / "a.wav", tmp_path / "out.mkv"
@@ -184,6 +187,7 @@ def test_render_hdr(tmp_path):
     assert (v["pix_fmt"], v["color_transfer"], v["color_primaries"], v["color_space"]) == ("yuv420p", *["bt709"] * 3)
 
 
+@pytest.mark.ffmpeg
 def test_probe_rotated(tmp_path):
     ffmpeg("-f", "lavfi", "-i", "testsrc=s=320x240:d=1", str(tmp_path / "v.mp4"))
     ffmpeg("-display_rotation", "90", "-i", str(tmp_path / "v.mp4"), "-c", "copy", str(tmp_path / "r.mp4"))
