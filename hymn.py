@@ -16,6 +16,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from themes import DEFAULT, LABEL, LINE_HEIGHT, SUBTITLE, THEMES, TITLE, TRACKING, Page, font_path, labels, pages
 
+HYMNS = Path(__file__).resolve().parent / "hymns"  # hymn folders live here (gitignored), wherever the CLI runs
 SIZE = W, H = 1920, 1080
 FPS = 30
 FADE = 0.5  # s: slideshow crossfade, ending at the [m:ss] marker
@@ -208,13 +209,13 @@ def create(audio, video=None):
     if video and (not video.is_file() or video.suffix.lower() not in VIDEO):
         sys.exit(f"Not a video file ({', '.join(sorted(VIDEO))}): {video}")
     title = input("Hymn name: ").strip()
-    folder = Path(title.replace("/", "-"))
+    folder = HYMNS / title.replace("/", "-")
     if not title:
         sys.exit("The hymn name can't be empty: it names the folder and the video")
     if folder.exists():
-        sys.exit(f"'{folder}/' already exists here: pick another name, or delete or rename that folder first")
+        sys.exit(f"'{folder}/' already exists: pick another name, or delete or rename that folder first")
     subtitle = input("Subtitle shown under the title (author / composer): ").strip()
-    folder.mkdir()
+    folder.mkdir(parents=True)
     shutil.copy2(audio, folder)
     if video:
         try:
@@ -579,7 +580,7 @@ def main():
         if not (folder / "slides.txt").is_file():
             sys.exit(f"No slides.txt in '{folder}/': not a hymn folder")
     else:
-        pending = sorted(p.parent for p in Path().glob("*/slides.txt") if not built(p.parent))
+        pending = sorted(p.parent for p in HYMNS.glob("*/slides.txt") if not built(p.parent))
         if not pending:
             sys.exit("No folders waiting for a video. Start one with: uv run hymn.py recording.wav [video.mp4]")
         for i, folder in enumerate(pending, 1):

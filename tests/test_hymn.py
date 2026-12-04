@@ -3,6 +3,7 @@ import os
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -171,7 +172,7 @@ def test_main_lists_unbuilt_folders(tmp_path, monkeypatch):
         write_slides(tmp_path / name)
     touch(tmp_path / "A", "A.mkv")
     touch(tmp_path / "B", "preview.mkv")  # a preview doesn't make it built
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hymn, "HYMNS", tmp_path)
     answers = iter(["0", "3", "x", "", "2"])  # bad answers are asked again
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     assert run_main(monkeypatch)[0][1].name == "C"
@@ -200,13 +201,13 @@ def test_probe_duration_prefers_the_stream(tmp_path):
 
 
 def test_create_links_video(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hymn, "HYMNS", tmp_path / "hymns")
     (tmp_path / "rec.wav").write_bytes(b"RIFF")
     (tmp_path / "clip.mp4").write_bytes(b"video")
     answers = iter(["Hark! The Herald", "Mendelssohn"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     hymn.create(tmp_path / "rec.wav", tmp_path / "clip.mp4")
-    folder = tmp_path / "Hark! The Herald"
+    folder = tmp_path / "hymns" / "Hark! The Herald"
     assert (tmp_path / "clip.mp4").exists() and (tmp_path / "rec.wav").exists()  # nothing moved
     assert os.path.samefile(folder / "clip.mp4", tmp_path / "clip.mp4")  # hardlinked, not copied
     assert (folder / "rec.wav").read_bytes() == b"RIFF"
@@ -214,18 +215,18 @@ def test_create_links_video(tmp_path, monkeypatch):
     assert "# crop_portrait: " in text and "\ntheme: hymnal\n" in text and "color" not in text
 
 
-@pytest.mark.parametrize(("title", "message"), [("", "can't be empty"), ("Hark", "'Hark/' already exists")])
+@pytest.mark.parametrize(("title", "message"), [("", "can't be empty"), ("Hark", "Hark/' already exists")])
 def test_create_bad_title(tmp_path, monkeypatch, title, message):
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hymn, "HYMNS", tmp_path / "hymns")
     (tmp_path / "rec.wav").write_bytes(b"RIFF")
-    (tmp_path / "Hark").mkdir()
+    (tmp_path / "hymns" / "Hark").mkdir(parents=True)
     monkeypatch.setattr("builtins.input", lambda _: title)
     with pytest.raises(SystemExit, match=message):
         hymn.create(tmp_path / "rec.wav")
 
 
 def test_create_preview_hint_is_shell_quoted(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hymn, "HYMNS", tmp_path / "hymns")
     (tmp_path / "rec.wav").write_bytes(b"RIFF")
     (tmp_path / "clip.mp4").write_bytes(b"video")
     answers = iter(["Jesu, Joy of Man's Desiring", "Bach"])
@@ -233,11 +234,11 @@ def test_create_preview_hint_is_shell_quoted(tmp_path, monkeypatch, capsys):
     hymn.create(tmp_path / "rec.wav", tmp_path / "clip.mp4")
     hint = capsys.readouterr().out.splitlines()[-1]
     command = hint.split(": ", 1)[1]
-    assert shlex.split(command)[3] == "Jesu, Joy of Man's Desiring"
+    assert Path(shlex.split(command)[3]) == tmp_path / "hymns" / "Jesu, Joy of Man's Desiring"
 
 
 def test_create_copies_when_linking_fails(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hymn, "HYMNS", tmp_path / "hymns")
     (tmp_path / "rec.wav").write_bytes(b"RIFF")
     (tmp_path / "clip.mov").write_bytes(b"video")
     answers = iter(["Hark", ""])
@@ -248,8 +249,8 @@ def test_create_copies_when_linking_fails(tmp_path, monkeypatch):
 
     monkeypatch.setattr(os, "link", fail)
     hymn.create(tmp_path / "rec.wav", tmp_path / "clip.mov")
-    assert (tmp_path / "Hark" / "clip.mov").read_bytes() == b"video"
-    assert not os.path.samefile(tmp_path / "Hark" / "clip.mov", tmp_path / "clip.mov")
+    assert (tmp_path / "hymns" / "Hark" / "clip.mov").read_bytes() == b"video"
+    assert not os.path.samefile(tmp_path / "hymns" / "Hark" / "clip.mov", tmp_path / "clip.mov")
 
 
 # --- the video build (ffmpeg mocked) -----------------------------------------------------------------------------

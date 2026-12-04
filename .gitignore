@@ -222,16 +222,21 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# organ-recordings: media and generated files
-*.wav
-*.flac
-*.aiff
-*.aif
-*.mp3
-*.m4a
-*.mkv
+# organ-recordings: user hymn folders, media and generated files
+/hymns/
+*.[wW][aA][vV]
+*.[fF][lL][aA][cC]
+*.[aA][iI][fF][fF]
+*.[aA][iI][fF]
+*.[mM][pP]3
+*.[mM]4[aA]
+*.[oO][gG][gG]
+*.[oO][pP][uU][sS]
+*.[mM][pP]4
+*.[mM][oO][vV]
+*.[mM]4[vV]
+*.[mM][kK][vV]
+*.[aA][uU][pP]3
+*.[aA][uU][pP]
 */slides/
-*.mp4
-*.mov
-*.m4v
 */subtitles/

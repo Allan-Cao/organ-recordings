@@ -16,13 +16,13 @@ Requires [uv](https://docs.astral.sh/uv/) and ffmpeg.
    uv run hymn.py RECORDING.wav [CLIP.mp4]
    ```
 
-   Creates `<Title>/` with a copy of the audio, the clip (hardlinked, else copied) and a `slides.txt` template.
+   Creates `hymns/<Title>/` (in the clone, gitignored) with a copy of the audio, the clip (hardlinked, else copied) and a `slides.txt` template.
    Originals are left in place. Audio: wav/flac/aiff/mp3/m4a/ogg/opus; video: mp4/mov/m4v.
 
 2. Edit `slides.txt` (below), then build:
 
    ```
-   uv run hymn.py                  # pick from folders with no .mkv yet
+   uv run hymn.py                  # pick from the `hymns/` folders with no .mkv yet
    uv run hymn.py "<Title>"        # build that folder (any path)
    ```
 

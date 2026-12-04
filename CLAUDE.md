@@ -6,7 +6,7 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
 
 ## Modules
 
-- `hymn.py`: CLI and orchestration. `create()` sets up `<Title>/` (copies the audio, hardlinks the video, writes
+- `hymn.py`: CLI and orchestration. `create()` sets up `hymns/<Title>/` (`HYMNS`, next to hymn.py, gitignored, not the cwd; the picker lists it; a folder path argument works anywhere) (copies the audio, hardlinks the video, writes
   the `slides.txt` template); `parse()` reads slides.txt (header `key: value` lines + `[m:ss]` verse markers, a
   marker optionally followed by `refrain`; any other word exits) -> (meta, slides, refrains or None);
   `theme_name()` validates `theme:` (default hymnal; an old `color:` only prints a note); `video_options()` validates
@@ -85,7 +85,7 @@ Run the CLI from anywhere: `uv run --project /home/allan/Desktop/organ-recording
 ## Media and scratch files
 
 - Real test media is in the repo root (gitignored): `harktheheraldCCA.mp4` + `harktheheraldCCA.wav` (vertical
-  phone clip + recorder, 167 s) and other WAVs; the hymn folders there are the user's. Never modify, move or
+  phone clip + recorder, 167 s) and other WAVs; the user's hymn folders are in `hymns/`. Never modify, move or
   delete user media; build test folders elsewhere by hardlinking/copying.
 - Scratch outputs (test renders, frames) go outside the repo, e.g. the session scratchpad.
 
