@@ -2,15 +2,22 @@
 name = "organ-recordings"
 version = "0.1.0"
 description = "Make YouTube videos from organ recordings: slides, or a blurred, synced phone/camera video with lyrics"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "licenses/fonts/*"]
+authors = [{ name = "Allan Cao", email = "allan@allancao.ca" }]
 requires-python = ">=3.12"
 dependencies = [
-    "numpy>=2.5.5",
+    "numpy>=2.0",
     "pillow",
 ]
 
+[project.urls]
+Repository = "https://github.com/Allan-Cao/organ-recordings"
+
 [dependency-groups]
 dev = [
-    "pytest>=9.2.0",
+    "pytest>=8",
     "ruff",
 ]
 
