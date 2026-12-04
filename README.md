@@ -6,7 +6,19 @@ Turns an organ recording into a YouTube video with the original audio copied in 
 - **Video** (recording + phone/camera clip): the clip blurred and darkened, auto-synced to the recording, lyrics
   burnt in; landscape 16:9 and portrait 9:16.
 
-Requires [uv](https://docs.astral.sh/uv/) and ffmpeg.
+## Quick start
+
+```
+git clone https://github.com/Allan-Cao/organ-recordings
+cd organ-recordings
+uv sync
+```
+
+Run every command from the clone. Hymn folders live in `hymns/` (gitignored).
+
+Requires Linux, [uv](https://docs.astral.sh/uv/) and ffmpeg/ffprobe with libx264 and libass (`xfade`, `gblur`, `tpad`
+are built in), plus libzimg (`zscale`) for HDR clips; distro packages have them. The tool exits naming anything
+missing. CI tests the ffmpeg from Ubuntu's apt.
 
 ## Workflow
 
@@ -19,7 +31,8 @@ Requires [uv](https://docs.astral.sh/uv/) and ffmpeg.
    Creates `hymns/<Title>/` (in the clone, gitignored) with a copy of the audio, the clip (hardlinked, else copied) and a `slides.txt` template.
    `--title "..." --subtitle "..."` skip the questions (`--subtitle ""` for none). Originals are left in place. Audio: wav/flac/aiff/mp3/m4a/ogg/opus; video: mp4/mov/m4v.
 
-2. Edit `slides.txt` (below), then build:
+2. Edit `slides.txt` (below), then build. The template's two `[0:00]` placeholders must be replaced with real times
+   (or deleted): left as is, the build exits with "Timings ... must increase and fit in the audio".
 
    ```
    uv run hymn.py                  # pick from the `hymns/` folders with no .mkv yet
@@ -120,3 +133,9 @@ To rebuild, delete the `.mkv` or name the folder.
 uv run ruff format && uv run ruff check && uv run pytest
 uv run sync.py VIDEO AUDIO    # print offset, drift, confidence
 ```
+
+Tests that need ffmpeg filters or encoders skip when they are missing.
+
+## License
+
+Code: MIT ([LICENSE](LICENSE)). Fonts: SIL OFL 1.1 (Google Fonts), copyrights in `licenses/fonts/`.
