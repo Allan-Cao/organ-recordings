@@ -240,6 +240,13 @@ __marimo__/
 *.[aA][uU][pP]
 */slides/
 */subtitles/
+*/slides.txt
+*/youtube.txt
+/*.[jJ][pP][gG]
+/*.[jJ][pP][eE][gG]
+/*.[pP][nN][gG]
+/*.[wW][eE][bB][pP]
 
 # Local, owner-specific notes
 CLAUDE.local.md
+/.claude/
