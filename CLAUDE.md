@@ -18,7 +18,7 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
   text occurs more than once; verse numbers skip refrains) and `pages()` (a refrain right after a verse joins its
   page, one line below, keeping the verse's label, if the renderer's `fits` allows; else it is its own page).
   `ass_scale()` reads OS/2 win metrics: libass sizes fonts by usWinAscent + usWinDescent, PIL by em.
-- `fonts/`: the vendored OFL fonts (licences in `fonts/OFL/`), static Regular + Italic. Libre Caslon Text and
+- `fonts/`: the vendored OFL fonts (licences in `licenses/fonts/`, kept out of `fonts/` since libass tries to load every file there), static Regular + Italic. Libre Caslon Text and
   Crimson Pro are variable upstream (google/fonts), instanced once at wght 400 with fontTools (not a dependency).
   PIL loads them by path; libass via `fontsdir=` on the `ass` filter, matched by family name (`Theme.family`, e.g.
   "IM FELL English"). Only font files may sit directly in `fonts/` (libass tries to load every file there).

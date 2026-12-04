@@ -67,7 +67,7 @@ Set with `theme:` (default `hymnal`). The old `color:` key is obsolete and ignor
   verse's marker) when it fits (video: 4 lines total); otherwise it gets its own page at its marker.
 - Corner labels: `VERSE n` / `REFRAIN`.
 - Transitions (slide crossfades, lyric fades) take 0.5 s and finish at each marker.
-- Fonts are vendored in `fonts/` (SIL OFL, see `fonts/OFL/`).
+- Fonts are vendored in `fonts/` (SIL OFL, see `licenses/fonts/`).
 
 ## Video options
 
