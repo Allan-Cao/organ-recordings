@@ -240,3 +240,6 @@ __marimo__/
 *.[aA][uU][pP]
 */slides/
 */subtitles/
+
+# Local, owner-specific notes
+CLAUDE.local.md
