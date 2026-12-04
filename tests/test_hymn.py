@@ -226,7 +226,7 @@ def test_main_exits_when_ffmpeg_lacks_features(tmp_path, monkeypatch):
 def test_hdr_needs_zscale_and_tonemap(fake_ffmpeg, monkeypatch):
     folder, _ = fake_ffmpeg
     fake_features(monkeypatch, ["ass"], [])
-    monkeypatch.setattr(video, "probe_color", lambda p: {"color_transfer": "arib-std-b67", "pix_fmt": "yuv420p10le"})
+    monkeypatch.setattr(hymn, "probe_color", lambda p: {"color_transfer": "arib-std-b67", "pix_fmt": "yuv420p10le"})
     with pytest.raises(SystemExit, match="lacks the 'zscale' filter, the 'tonemap' filter"):
         hymn.generate(folder)
     hymn.ffmpeg_features.cache_clear()
@@ -317,11 +317,11 @@ def fake_ffmpeg(tmp_path, monkeypatch):
     touch(folder, "rec.wav", "clip.mp4")
     lengths = {".wav": 167.0, ".mp4": 166.8}
     monkeypatch.setattr(hymn, "probe_duration", lambda p, stream="a:0": lengths[p.suffix])
-    monkeypatch.setattr(video, "probe_size", lambda p: (720, 1280))
-    monkeypatch.setattr(video, "probe_color", lambda p: {"color_transfer": "bt709", "pix_fmt": "yuv420p"})
+    monkeypatch.setattr(hymn, "probe_size", lambda p: (720, 1280))
+    monkeypatch.setattr(hymn, "probe_color", lambda p: {"color_transfer": "bt709", "pix_fmt": "yuv420p"})
     monkeypatch.setattr(sync, "find_sync", lambda v, a: SyncResult(0.31, 0.0, 0.62))
     renders = []
-    monkeypatch.setattr(video, "render", lambda *a, **kw: renders.append((a, kw)))
+    monkeypatch.setattr(hymn, "render", lambda *a, **kw: renders.append((a, kw)))
     return folder, renders
 
 
@@ -416,19 +416,17 @@ def test_video_flags_ignored_for_slideshow(fake_ffmpeg, monkeypatch, capsys):
 def test_hdr_video_is_tone_mapped(fake_ffmpeg, monkeypatch, capsys):
     folder, renders = fake_ffmpeg
     hlg = {"color_transfer": "arib-std-b67", "pix_fmt": "yuv420p10le"}
-    monkeypatch.setattr(video, "probe_color", lambda p: hlg)
+    monkeypatch.setattr(hymn, "probe_color", lambda p: hlg)
     hymn.generate(folder, portrait=False)
     assert "HDR video (HLG, yuv420p10le): tone-mapping it to SDR" in capsys.readouterr().out
     assert renders[0][1]["color"] == hlg
 
 
 def test_lyrics_style(fake_ffmpeg, monkeypatch):
-    import lyrics
-
     folder, _ = fake_ffmpeg
     styles = []
-    real = lyrics.write_ass
-    monkeypatch.setattr(lyrics, "write_ass", lambda *a, **kw: styles.append(kw.get("style")) or real(*a, **kw))
+    real = hymn.write_ass
+    monkeypatch.setattr(hymn, "write_ass", lambda *a, **kw: styles.append(kw.get("style")) or real(*a, **kw))
     hymn.generate(folder, portrait=False)
     assert styles == [None]  # lyrics.py's own default: band
     assert "Band,,0,0,0," in (folder / "subtitles" / "landscape.ass").read_text()  # the box is drawn

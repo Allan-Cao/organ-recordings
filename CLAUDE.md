@@ -12,6 +12,8 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
   `theme_name()` validates `theme:` (default hymnal); `video_options()` validates
   the video header keys (blur, dim, crop, crop_portrait, offset, drift, style); `generate()` builds the slideshow
   (`slideshow()`: PIL slides, ffmpeg `xfade` crossfades) or the video (`make_video()`), then `youtube.txt`.
+- `constants.py`: `SIZE` (slideshow frame), `FPS`, `FADE`, `MIN_CROP`, shared so hymn.py, lyrics.py and video.py don't
+  import each other circularly.
 - `themes.py`: `THEMES` (hymnal / night / frost: flat background, lyrics, accent, label colours, font family, lyrics
   size at 1080p), size ratios (title 1.7x, subtitle 0.8x, line pitch 1.45 em, label 26 px), `labels()` (per slide:
   `VERSE n` / `REFRAIN` / None; refrains are the `refrain`-marked slides if any marker says so, else slides whose
@@ -74,7 +76,6 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
 - Errors: a failed ffprobe/ffmpeg (corrupt/unreadable file; the probes also raise `CalledProcessError` when a
   stream or duration is missing) is caught once in `hymn.main()` around `generate()` and reported by `failed()`,
   naming the input files. Don't add try/except around individual probes.
-- lyrics.py and video.py import from hymn.py, so hymn.py imports them inside `make_video()`.
 
 ## Commands
 

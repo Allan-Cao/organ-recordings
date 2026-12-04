@@ -14,12 +14,13 @@ from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+import sync
+from constants import FADE, FPS, MIN_CROP, SIZE, H, W
+from lyrics import LOOKS, write_ass
 from themes import DEFAULT, LABEL, LINE_HEIGHT, SUBTITLE, THEMES, TITLE, TRACKING, Page, font_path, labels, pages
+from video import BLUR, DIM, HDR, framing, output_size, probe_color, probe_size, render
 
 HYMNS = Path(__file__).resolve().parent / "hymns"  # hymn folders live here (gitignored), wherever the CLI runs
-SIZE = W, H = 1920, 1080
-FPS = 30
-FADE = 0.5  # s: slideshow crossfade, ending at the [m:ss] marker
 AUDIO = {".wav", ".flac", ".aiff", ".aif", ".mp3", ".m4a", ".ogg", ".opus"}
 IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO = {".mp4", ".mov", ".m4v"}  # not .mkv: that is what we write, and an .mkv in a folder means "already built"
@@ -27,7 +28,6 @@ PREVIEW = "preview"  # --preview output name; these don't count as built
 PREVIEWS = {f"{PREVIEW}.mkv", f"{PREVIEW} (portrait).mkv"}
 PREVIEW_LENGTH = 15.0  # s
 CROP_KEYS = {"landscape": "crop", "portrait": "crop_portrait"}
-MIN_CROP = 64  # px: the smallest crop width/height
 TEMPLATE = """\
 title: {title}
 subtitle: {subtitle}
@@ -336,8 +336,6 @@ def video_options(meta):
         "drift": number(meta, "drift", -1000, 1000),  # ppm; real clocks are within ~100 ppm
         "style": meta.get("style"),  # None: lyrics.py's default
     }
-    from lyrics import LOOKS  # imported here because lyrics imports hymn
-
     if options["style"] is not None and options["style"] not in LOOKS:
         sys.exit(f"slides.txt: 'style: {options['style']}' should be one of: {', '.join(LOOKS)}")
     if options["drift"] is not None:
@@ -392,10 +390,6 @@ def make_video(
     folder, meta, slides, audio, video, duration, portrait=True, height=None, preview=None, theme=DEFAULT, tags=None
 ):
     """Render the blurred lyrics video(s) from the folder's video; returns the output paths."""
-    from lyrics import write_ass  # imported here because these modules import hymn
-    from sync import MIN_CONFIDENCE, find_sync
-    from video import BLUR, DIM, HDR, framing, output_size, probe_color, probe_size, render
-
     options = video_options(meta)
     if options["offset"] is not None:
         offset, drift = options["offset"], options["drift"] or 0.0
@@ -407,14 +401,14 @@ def make_video(
             f" '{folder}/slides.txt' as 'offset: <seconds>'."
         )
         try:
-            result = find_sync(video, audio)
+            result = sync.find_sync(video, audio)
         except subprocess.CalledProcessError:  # e.g. the video has no sound track to sync with
             sys.exit(f"Auto-sync failed: could not read the sound of '{video.name}'. To sync by hand,{manual}")
         offset, drift = result.offset, result.drift
         print(f"Sync: offset {offset:+.3f}s, drift {drift * 1e6:+.1f} ppm, confidence {result.confidence:.2f}")
-        if result.confidence < MIN_CONFIDENCE:
+        if result.confidence < sync.MIN_CONFIDENCE:
             sys.exit(
-                f"Auto-sync failed (confidence {result.confidence:.2f}, needs {MIN_CONFIDENCE}). Are the video and"
+                f"Auto-sync failed (confidence {result.confidence:.2f}, needs {sync.MIN_CONFIDENCE}). Are the video and"
                 f" '{audio.name}' the same performance? If so,{manual}"
             )
 

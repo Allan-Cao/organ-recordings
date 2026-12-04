@@ -10,7 +10,7 @@ from typing import Literal
 
 from PIL import ImageFont
 
-from hymn import FADE, SIZE
+from constants import FADE, SIZE
 from themes import DEFAULT, LABEL, LINE_HEIGHT, SUBTITLE, THEMES, TITLE, TRACKING, VIDEO_COLORS, ass_scale, font_path
 from themes import labels as slide_labels
 from themes import pages as theme_pages

@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from hymn import FPS, MIN_CROP
+from constants import FPS, MIN_CROP
 from themes import FONTS
 
 BLUR = 14.0  # gaussian sigma, in pixels of a 1080p frame (short side), for the picture: nobody must be recognisable
