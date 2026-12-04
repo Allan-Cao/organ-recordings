@@ -402,8 +402,6 @@ def test_theme_key(capsys):
     assert hymn.theme_name({}) == "hymnal"
     assert hymn.theme_name({"theme": "frost"}) == "frost"
     assert capsys.readouterr().out == ""
-    assert hymn.theme_name({"color": "purple"}) == "hymnal"  # old slides.txt files still build
-    assert "'color: purple' in slides.txt is no longer used; set 'theme:' instead" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="'theme: Night' should be one of: hymnal, night, frost"):
         hymn.theme_name({"theme": "Night"})
 

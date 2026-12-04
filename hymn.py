@@ -163,9 +163,7 @@ def verse_slide(page, theme):
 
 
 def theme_name(meta):
-    """The slides.txt 'theme:' (default hymnal); exits if unknown. Notes that an old 'color:' is ignored."""
-    if "color" in meta:
-        print(f"Note: 'color: {meta['color']}' in slides.txt is no longer used; set 'theme:' instead.")
+    """The slides.txt 'theme:' (default hymnal); exits if unknown."""
     name = meta.get("theme") or DEFAULT
     if name not in THEMES:
         sys.exit(f"slides.txt: 'theme: {name}' should be one of: {', '.join(THEMES)}")

@@ -54,7 +54,7 @@ the deep sweet well of love!
 
 ## Themes
 
-Set with `theme:` (default `hymnal`). The old `color:` key is obsolete and ignored (with a note).
+Set with `theme:` (default `hymnal`).
 
 | theme | background | text | accent | font | use |
 | --- | --- | --- | --- | --- | --- |
