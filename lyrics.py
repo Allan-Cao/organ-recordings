@@ -11,9 +11,20 @@ from typing import Literal
 from PIL import ImageFont
 
 from constants import FADE, SIZE
-from themes import DEFAULT, LABEL, LINE_HEIGHT, SUBTITLE, THEMES, TITLE, TRACKING, VIDEO_COLORS, ass_scale, font_path
+from themes import (
+    DEFAULT,
+    LABEL,
+    LINE_HEIGHT,
+    SUBTITLE,
+    THEMES,
+    TITLE,
+    TRACKING,
+    VIDEO_COLORS,
+    ass_scale,
+    font_path,
+    pages,
+)
 from themes import labels as slide_labels
-from themes import pages as theme_pages
 
 Style = Literal["band", "shadow"]
 
@@ -206,7 +217,7 @@ def write_ass(
         slides.append((0, min(INTRO_ALONE, duration), intro()))
     elif verses[0][0] > INTRO_MIN:
         slides.append((0, verses[0][0], intro()))
-    for page in theme_pages(verses, labels or slide_labels(verses), duration, fits):
+    for page in pages(verses, labels or slide_labels(verses), duration, fits):
         if page.end <= page.start:
             continue
         if not (page.verse or page.refrain):
