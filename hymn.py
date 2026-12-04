@@ -203,18 +203,21 @@ def youtube_text(meta, verses):
     return f"{title} - {composer}\n\n{title}\n{subtitle}\n"
 
 
-def create(audio, video=None):
+def create(audio, video=None, title=None, subtitle=None):
+    """Set up a hymn folder; title / subtitle not given are asked for."""
     if not audio.is_file() or audio.suffix.lower() not in AUDIO:
         sys.exit(f"Not an audio file ({', '.join(sorted(AUDIO))}): {audio}")
     if video and (not video.is_file() or video.suffix.lower() not in VIDEO):
         sys.exit(f"Not a video file ({', '.join(sorted(VIDEO))}): {video}")
-    title = input("Hymn name: ").strip()
+    title = (input("Hymn name: ") if title is None else title).strip()
     folder = HYMNS / title.replace("/", "-")
     if not title:
         sys.exit("The hymn name can't be empty: it names the folder and the video")
     if folder.exists():
         sys.exit(f"'{folder}/' already exists: pick another name, or delete or rename that folder first")
-    subtitle = input("Subtitle shown under the title (author / composer): ").strip()
+    if subtitle is None:
+        subtitle = input("Subtitle shown under the title (author / composer): ")
+    subtitle = subtitle.strip()
     folder.mkdir(parents=True)
     shutil.copy2(audio, folder)
     if video:
@@ -577,6 +580,8 @@ def main():
         metavar="START[+LEN]",
         help=f"video: render only LEN (default {PREVIEW_LENGTH:g}) seconds from START (s or m:ss) to preview*.mkv",
     )
+    parser.add_argument("--title", help="set up: the hymn name, instead of asking")
+    parser.add_argument("--subtitle", help='set up: the subtitle (author / composer), instead of asking; "" for none')
     args = parser.parse_args()
     for path in args.paths:
         if not path.exists():
@@ -588,7 +593,9 @@ def main():
             parser.error(f"to set up a hymn, give one recording ({', '.join(sorted(AUDIO))}) and optionally one video")
         if args.no_portrait or args.height or args.preview:
             parser.error("--no-portrait, --height and --preview are for building a folder, not setting one up")
-        return create(audio[0], video[0] if video else None)
+        return create(audio[0], video[0] if video else None, args.title, args.subtitle)
+    if args.title is not None or args.subtitle is not None:
+        parser.error("--title and --subtitle are for setting up a hymn, not building a folder")
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         sys.exit("ffmpeg not found. Install ffmpeg (with ffprobe) with your system's package manager.")
     require_ffmpeg(filters=("ass", "xfade", "gblur", "tpad"), encoders=("libx264",))

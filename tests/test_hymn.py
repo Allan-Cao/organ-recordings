@@ -165,9 +165,10 @@ def test_main_routing(tmp_path, monkeypatch):
     assert run_main(monkeypatch, folder, "--height", "2160")[0][2]["portrait"] is True  # both by default
     clip, rec = tmp_path / "c.mp4", tmp_path / "r.wav"
     touch(tmp_path, "c.mp4", "r.wav", "notes.txt")
-    assert run_main(monkeypatch, clip, rec) == [("create", rec, clip)]  # either order
-    assert run_main(monkeypatch, rec) == [("create", rec, None)]
-    for argv in [(rec, rec), (clip,), (rec, "--preview", "5"), (rec, tmp_path / "notes.txt")]:
+    assert run_main(monkeypatch, clip, rec) == [("create", rec, clip, None, None)]  # either order
+    assert run_main(monkeypatch, rec) == [("create", rec, None, None, None)]
+    assert run_main(monkeypatch, rec, "--title", "Hark", "--subtitle", "") == [("create", rec, None, "Hark", "")]
+    for argv in [(rec, rec), (clip,), (rec, "--preview", "5"), (rec, tmp_path / "notes.txt"), (folder, "--title", "x")]:
         with pytest.raises(SystemExit):
             run_main(monkeypatch, *argv)
     with pytest.raises(SystemExit, match="No slides.txt"):
@@ -278,6 +279,17 @@ def test_create_preview_hint_is_shell_quoted(tmp_path, monkeypatch, capsys):
     hint = capsys.readouterr().out.splitlines()[-1]
     command = hint.split(": ", 1)[1]
     assert Path(shlex.split(command)[3]) == tmp_path / "hymns" / "Jesu, Joy of Man's Desiring"
+
+
+def test_create_title_and_subtitle_given(tmp_path, monkeypatch):
+    monkeypatch.setattr(hymn, "HYMNS", tmp_path / "hymns")
+    (tmp_path / "rec.wav").write_bytes(b"RIFF")
+    monkeypatch.setattr("builtins.input", lambda p: pytest.fail(f"asked: {p}"))
+    hymn.create(tmp_path / "rec.wav", title="Hark", subtitle="")  # an empty subtitle is an answer
+    assert "title: Hark\nsubtitle: \n" in (tmp_path / "hymns" / "Hark" / "slides.txt").read_text()
+    monkeypatch.setattr("builtins.input", lambda _: "Bach")  # only the missing one is asked
+    hymn.create(tmp_path / "rec.wav", title="Jesu")
+    assert "title: Jesu\nsubtitle: Bach\n" in (tmp_path / "hymns" / "Jesu" / "slides.txt").read_text()
 
 
 def test_create_copies_when_linking_fails(tmp_path, monkeypatch):

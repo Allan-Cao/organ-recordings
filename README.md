@@ -17,7 +17,7 @@ Requires [uv](https://docs.astral.sh/uv/) and ffmpeg.
    ```
 
    Creates `hymns/<Title>/` (in the clone, gitignored) with a copy of the audio, the clip (hardlinked, else copied) and a `slides.txt` template.
-   Originals are left in place. Audio: wav/flac/aiff/mp3/m4a/ogg/opus; video: mp4/mov/m4v.
+   `--title "..." --subtitle "..."` skip the questions (`--subtitle ""` for none). Originals are left in place. Audio: wav/flac/aiff/mp3/m4a/ogg/opus; video: mp4/mov/m4v.
 
 2. Edit `slides.txt` (below), then build:
 
