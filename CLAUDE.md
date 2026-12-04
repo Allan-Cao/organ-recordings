@@ -7,13 +7,28 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
 ## Modules
 
 - `hymn.py`: CLI and orchestration. `create()` sets up `<Title>/` (copies the audio, hardlinks the video, writes
-  the `slides.txt` template); `parse()` reads slides.txt (header `key: value` lines + `[m:ss]` verse markers);
-  `video_options()` validates the video header keys (blur, dim, crop, crop_portrait, offset, drift, style);
-  `generate()` builds the slideshow (`slideshow()`, PIL) or the video (`make_video()`), then `youtube.txt`.
+  the `slides.txt` template); `parse()` reads slides.txt (header `key: value` lines + `[m:ss]` verse markers, a
+  marker optionally followed by `refrain`; any other word exits) -> (meta, slides, refrains or None);
+  `theme_name()` validates `theme:` (default hymnal; an old `color:` only prints a note); `video_options()` validates
+  the video header keys (blur, dim, crop, crop_portrait, offset, drift, style); `generate()` builds the slideshow
+  (`slideshow()`: PIL slides, ffmpeg `xfade` crossfades) or the video (`make_video()`), then `youtube.txt`.
+- `themes.py`: `THEMES` (hymnal / night / frost: flat background, lyrics, accent, label colours, font family, lyrics
+  size at 1080p), size ratios (title 1.7x, subtitle 0.8x, line pitch 1.45 em, label 26 px), `labels()` (per slide:
+  `VERSE n` / `REFRAIN` / None; refrains are the `refrain`-marked slides if any marker says so, else slides whose
+  text occurs more than once; verse numbers skip refrains) and `pages()` (a refrain right after a verse joins its
+  page, one line below, keeping the verse's label, if the renderer's `fits` allows; else it is its own page).
+  `ass_scale()` reads OS/2 win metrics: libass sizes fonts by usWinAscent + usWinDescent, PIL by em.
+- `fonts/`: the vendored OFL fonts (licences in `fonts/OFL/`), static Regular + Italic. Libre Caslon Text and
+  Crimson Pro are variable upstream (google/fonts), instanced once at wght 400 with fontTools (not a dependency).
+  PIL loads them by path; libass via `fontsdir=` on the `ass` filter, matched by family name (`Theme.family`, e.g.
+  "IM FELL English"). Only font files may sit directly in `fonts/` (libass tries to load every file there).
 - `sync.py`: `find_sync(video, audio) -> SyncResult(offset, drift, confidence)` by cross-correlating onset
   envelopes. Below `MIN_CONFIDENCE` the result is treated as failed.
-- `lyrics.py`: `write_ass(path, meta, verses, duration, size, style)` writes the title card + verses as ASS
-  subtitles. `style` is "band" (default) or "shadow" (`LOOKS`); hymn.py passes it only when slides.txt sets `style:`,
+- `lyrics.py`: `write_ass(path, meta, verses, duration, size, style, theme, labels)` writes the title card + verses
+  as ASS subtitles, in the theme's font and size ratios but always `VIDEO_COLORS` (the night theme's light-on-dark
+  colours); refrains accent italic; the corner label is one event per run of pages with the same label (bottom right;
+  top left in portrait, clear of the Shorts UI). A refrain joins its verse's page only if both total <= `MAX_LINES`
+  source lines. Sizes are em internally, converted to ASS `\fs` with `ass_scale()`. `style` is "band" (default) or "shadow" (`LOOKS`); hymn.py passes it only when slides.txt sets `style:`,
   so lyrics.py's default applies otherwise. Band: back-to-back pages get abutting box events (overlapping
   half-faded boxes would dip in opacity), so the box stays steady and is resized at the cut while the text is out.
   Verses longer than `MAX_LINES` (4) are split into balanced pages with the verse's time divided by line count;
@@ -39,6 +54,14 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
   of the output: fill), `fill` (otherwise: whole source centred over a blurred darker copy).
 - `--height` is the short side; portrait height is derived (`hymn.frame_height`).
 - Both orientations are built by default (`--no-portrait` = landscape only).
+- Transitions finish at the marker: the new slide/page is fully in at its `[m:ss]` time. Slideshow crossfades
+  (`FADE` 0.5 s) run from marker - fade to marker, the fade at most half the outgoing slide's span (so it never
+  starts before the previous change finished, or before 0). Each distinct page is one looped image input, `-t` its
+  span plus the fade into it; `xfade` offsets are marker - fade; the output is `-t` the audio duration. Identical
+  consecutive pages are merged (no fade), and repeated pages share one PNG. ASS (lyrics.py, same `FADE`, at most a
+  third of the page): at a joined boundary the old text fades out, then the new in, half a fade each, cutting over
+  (band resized) at marker - fade/2; a page after a gap fades in over the fade before its marker (not before 0 or
+  the previous page's end). The first fade-in at 0 and the final fade-out are unchanged.
 - Preview: `--preview START[+LEN]` renders that audio section to `preview.mkv` / `preview (portrait).mkv` with
   the full-length ASS. Exactly those two names (`PREVIEWS`) don't count as built: `main()` lists a folder as
   pending until it has another `*.mkv`. Inputs are `.mp4/.mov/.m4v` only, never `.mkv`.

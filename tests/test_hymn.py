@@ -14,7 +14,7 @@ from sync import SyncResult
 
 def write_slides(folder, header="", body="[0:08]\nHark! the herald angels sing\n"):
     folder.mkdir(exist_ok=True)
-    (folder / "slides.txt").write_text(f"title: Hark\nsubtitle: Mendelssohn\ncolor: red\n{header}\n{body}")
+    (folder / "slides.txt").write_text(f"title: Hark\nsubtitle: Mendelssohn\ntheme: night\n{header}\n{body}")
 
 
 def touch(folder, *names):
@@ -26,9 +26,10 @@ def touch(folder, *names):
 
 
 def test_template_keys_are_commented_out(tmp_path):
-    (tmp_path / "slides.txt").write_text(hymn.TEMPLATE.format(title="T", subtitle="S", color="red"))
-    meta, slides = hymn.parse(tmp_path)
-    assert meta == {"title": "T", "subtitle": "S", "color": "red"}
+    (tmp_path / "slides.txt").write_text(hymn.TEMPLATE.format(title="T", subtitle="S"))
+    meta, slides, refrains = hymn.parse(tmp_path)
+    assert meta == {"title": "T", "subtitle": "S", "theme": "hymnal"}
+    assert refrains is None
     assert hymn.video_options(meta) == {
         "blur": None,
         "dim": None,
@@ -44,7 +45,7 @@ def test_video_options(tmp_path):
     header = "blur: 20\ndim: 0.35\ncrop: 960, 540,1920,1080\ncrop_portrait: 1312,0,1216,2160\n"
     header += "offset: -2.5\ndrift: 40\nstyle: band"
     write_slides(tmp_path, header)
-    meta, _ = hymn.parse(tmp_path)
+    meta, *_ = hymn.parse(tmp_path)
     assert hymn.video_options(meta) == {
         "blur": 20.0,
         "dim": 0.35,
@@ -202,14 +203,15 @@ def test_create_links_video(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "rec.wav").write_bytes(b"RIFF")
     (tmp_path / "clip.mp4").write_bytes(b"video")
-    answers = iter(["Hark! The Herald", "Mendelssohn", "red"])
+    answers = iter(["Hark! The Herald", "Mendelssohn"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     hymn.create(tmp_path / "rec.wav", tmp_path / "clip.mp4")
     folder = tmp_path / "Hark! The Herald"
     assert (tmp_path / "clip.mp4").exists() and (tmp_path / "rec.wav").exists()  # nothing moved
     assert os.path.samefile(folder / "clip.mp4", tmp_path / "clip.mp4")  # hardlinked, not copied
     assert (folder / "rec.wav").read_bytes() == b"RIFF"
-    assert "# crop_portrait: " in (folder / "slides.txt").read_text()
+    text = (folder / "slides.txt").read_text()
+    assert "# crop_portrait: " in text and "\ntheme: hymnal\n" in text and "color" not in text
 
 
 @pytest.mark.parametrize(("title", "message"), [("", "can't be empty"), ("Hark", "'Hark/' already exists")])
@@ -226,7 +228,7 @@ def test_create_preview_hint_is_shell_quoted(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "rec.wav").write_bytes(b"RIFF")
     (tmp_path / "clip.mp4").write_bytes(b"video")
-    answers = iter(["Jesu, Joy of Man's Desiring", "Bach", "red"])
+    answers = iter(["Jesu, Joy of Man's Desiring", "Bach"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     hymn.create(tmp_path / "rec.wav", tmp_path / "clip.mp4")
     hint = capsys.readouterr().out.splitlines()[-1]
@@ -238,7 +240,7 @@ def test_create_copies_when_linking_fails(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "rec.wav").write_bytes(b"RIFF")
     (tmp_path / "clip.mov").write_bytes(b"video")
-    answers = iter(["Hark", "", ""])
+    answers = iter(["Hark", ""])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
 
     def fail(*_):
@@ -390,3 +392,138 @@ def test_lyrics_style(fake_ffmpeg, monkeypatch):
     hymn.generate(folder, portrait=False)
     assert styles[-1] == "shadow"
     assert "Band,,0,0,0," not in (folder / "subtitles" / "landscape.ass").read_text()
+
+
+# --- themes, refrains and the slideshow ------------------------------------------------------------------------
+
+
+def test_theme_key(capsys):
+    assert hymn.theme_name({}) == "hymnal"
+    assert hymn.theme_name({"theme": "frost"}) == "frost"
+    assert capsys.readouterr().out == ""
+    assert hymn.theme_name({"color": "purple"}) == "hymnal"  # old slides.txt files still build
+    assert "'color: purple' in slides.txt is no longer used; set 'theme:' instead" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="'theme: Night' should be one of: hymnal, night, frost"):
+        hymn.theme_name({"theme": "Night"})
+
+
+def test_fonts_are_static_regular_and_italic():
+    from PIL import ImageFont
+
+    from themes import THEMES, ass_scale, font_path
+
+    for theme in THEMES.values():
+        for italic in (False, True):
+            path = font_path(theme, italic)
+            family, style = ImageFont.truetype(path, 20).getname()
+            assert (family, style) == (theme.family, "Italic" if italic else "Regular")
+            assert 1.1 < ass_scale(path) < 1.4
+    assert ass_scale(font_path(THEMES["hymnal"])) == pytest.approx((1940 + 520) / 2000)
+
+
+def test_refrain_markers(tmp_path):
+    write_slides(tmp_path, body="[0:10]\nOne\n\n[0:20] Refrain\nGloria\n\n[0:30]  refrain \nGloria\n")
+    _, slides, refrains = hymn.parse(tmp_path)
+    assert [t for t, _ in slides] == [10, 20, 30] and refrains == [False, True, True]
+    write_slides(tmp_path, body="[0:10]\nOne\n\n[1:09] refrian\nGloria\n")
+    with pytest.raises(SystemExit, match=r"'\[1:09\] refrian': after a time only 'refrain' is allowed"):
+        hymn.parse(tmp_path)
+
+
+def test_labels():
+    from themes import labels
+
+    slides = [(1, "Intro?"), (2, "Gloria\n"), (3, ""), (4, "Two"), (5, " Gloria"), (6, "Three")]
+    assert labels(slides) == [
+        ("VERSE 1", False),
+        ("REFRAIN", True),  # its text occurs more than once
+        (None, False),  # the intro again
+        ("VERSE 2", False),
+        ("REFRAIN", True),
+        ("VERSE 3", False),
+    ]
+    marked = [False, False, False, False, True, False]  # explicit markers win: only slide 5 is a refrain
+    assert [label for label, _ in labels(slides, marked)] == [
+        "VERSE 1",
+        "VERSE 2",
+        None,
+        "VERSE 3",
+        "REFRAIN",
+        "VERSE 4",
+    ]
+
+
+def test_refrain_joins_the_verse_page_in_the_slideshow():
+    from themes import THEMES, Page, labels
+
+    theme = THEMES["hymnal"]
+    slides = [(10.0, "One\nline"), (20.0, "Gloria"), (30.0, "Gloria"), (40.0, "Two"), (50.0, "Gloria")]
+    result = hymn.slideshow_pages(slides, labels(slides), 60.0, theme)
+    assert result == [
+        Page(0.0, 10.0, [], [], None),
+        Page(10.0, 20.0 + 10.0, ["One", "line"], ["Gloria"], "VERSE 1"),  # no change at the refrain's marker
+        Page(30.0, 40.0, [], ["Gloria"], "REFRAIN"),  # no verse before it: its own page
+        Page(40.0, 60.0, ["Two"], ["Gloria"], "VERSE 2"),
+    ]
+    long = "\n".join(
+        ["A long line of a verse that needs most of the width of the slide"] * 9
+    )  # 9 + 1 + 2 rows: too small
+    slides = [(10.0, long), (20.0, "Gloria\nGloria"), (30.0, "Gloria\nGloria")]
+    result = hymn.slideshow_pages(slides, labels(slides), 40.0, theme)
+    assert [(p.start, p.label) for p in result] == [(0.0, None), (10.0, "VERSE 1"), (20.0, "REFRAIN")]
+    assert hymn.verse_size(["x"] * 9, ["y"] * 2, theme) < theme.size * hymn.MIN_FIT  # why it didn't fit
+
+
+def test_identical_consecutive_slides_merge():
+    from themes import THEMES, labels
+
+    slides = [(5.0, ""), (10.0, "One"), (20.0, "Two")]  # an empty marker right away: the intro continues
+    result = hymn.slideshow_pages(slides, labels(slides), 30.0, THEMES["night"])
+    assert [(p.start, p.end, p.label) for p in result] == [
+        (0.0, 10.0, None),
+        (10.0, 20.0, "VERSE 1"),
+        (20.0, 30.0, "VERSE 2"),
+    ]
+
+
+def test_crossfades_end_at_the_markers():
+    spans = [(0.0, 10.0), (10.0, 10.6), (10.6, 30.0)]
+    assert hymn.crossfades(spans) == pytest.approx([0.5, 0.3])  # fading out of a short slide: shorter
+    assert hymn.crossfades([(0.0, 0.4), (0.4, 30.0)]) == pytest.approx([0.2])  # a marker near 0: not before 0
+    assert hymn.crossfades([(0.0, 10.0), (10.0, 30.0)]) == [hymn.FADE]
+    cmd = hymn.slideshow_command(["a.png", "b.png", "c.png"], spans, "rec.wav", 30.0, "out.mkv")
+    lengths = [float(cmd[i + 1]) for i, a in enumerate(cmd) if a == "-t"]
+    assert lengths[:3] == pytest.approx([10.0, 1.1, 19.7]) and lengths[3] == 30.0
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "xfade=transition=fade:duration=0.500000:offset=9.500000" in graph  # 9.5-10.0: done at the marker
+    assert "xfade=transition=fade:duration=0.300000:offset=10.300000" in graph  # starts as the previous one ends
+    assert cmd[cmd.index("-c:a") + 1] == "copy"
+
+
+def test_slideshow_render(tmp_path, capsys):
+    """A real (short) slideshow: one image per distinct page, as long as the audio, audio copied."""
+    folder = tmp_path / "Hark"
+    write_slides(folder, body="[0:01]\nOne\n\n[0:02] refrain\nGloria\n\n[0:03]\n\n[0:04]\nTwo\n")
+    audio = folder / "rec.wav"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=5.5:r=48000", "-c:a", "pcm_s24le", str(audio)],
+        check=True,
+    )
+    hymn.generate(folder)
+    out = folder / "Hark.mkv"
+    probe = ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(out)]
+    import json
+
+    info = json.loads(subprocess.check_output(probe))
+    assert float(info["format"]["duration"]) == pytest.approx(5.5, abs=0.04)
+    assert [s["codec_name"] for s in info["streams"]] == ["h264", "pcm_s24le"]
+    assert sorted(p.name for p in (folder / "slides").iterdir()) == ["00.png", "01.png", "02.png"]  # intro reused
+
+
+def test_video_uses_theme_and_refrain_markers(fake_ffmpeg):
+    folder, _ = fake_ffmpeg
+    write_slides(folder, "theme: frost", "[0:08]\nHark! the herald\n\n[0:20] refrain\nGlory to the new-born King\n")
+    hymn.generate(folder, portrait=False)
+    ass = (folder / "subtitles" / "landscape.ass").read_text()
+    assert "Style: Verse,Crimson Pro," in ass
+    assert "Refrain,,0,0,0," in ass and ",Label,,0,0,0,,{" in ass and "}VERSE 1\n" in ass

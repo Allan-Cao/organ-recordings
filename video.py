@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal, NamedTuple
 
 from hymn import FPS, MIN_CROP
+from themes import FONTS
 
 BLUR = 14.0  # gaussian sigma, in pixels of a 1080p frame (short side), for the picture: nobody must be recognisable
 DIM = 0.2  # darken the framed picture by this fraction (multiplicatively, toward black) so the lyrics stand out
@@ -175,7 +176,8 @@ def build_command(
     if dim:
         graph += "," + darken(dim)
     if ass:  # the subtitles are in audio time: shift the clock to it while rendering them
-        graph += f",setpts=PTS+{start:.6f}/TB,ass=filename={escape(str(ass))},setpts=PTS-{start:.6f}/TB"
+        subtitles = f"ass=filename={escape(str(ass))}:fontsdir={escape(str(FONTS))}"  # the themes' vendored fonts
+        graph += f",setpts=PTS+{start:.6f}/TB,{subtitles},setpts=PTS-{start:.6f}/TB"
     return [
         *["ffmpeg", "-y", "-loglevel", "warning", "-stats"],
         *(["-ss", f"{seek:.6f}"] if seek else []),

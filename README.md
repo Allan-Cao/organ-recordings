@@ -2,7 +2,7 @@
 
 Turns an organ recording into a YouTube-ready video, with the original audio copied in untouched:
 
-- **Slideshow** (recording only): an intro slide, then one slide per verse.
+- **Slideshow** (recording only): an intro slide, then one slide per verse, with short crossfades between them.
 - **Video** (recording + a phone/camera clip of the same performance): the clip, blurred so nobody is
   recognisable and slightly darkened, synced automatically to the recording, which replaces its sound, with the
   lyrics on top. Built in landscape 16:9 for YouTube and portrait 9:16 for Shorts/Reels.
@@ -17,7 +17,7 @@ Needs [uv](https://docs.astral.sh/uv/) and ffmpeg (`sudo apt install ffmpeg`).
    uv run hymn.py ~/recordings/sands-of-time.wav [~/recordings/sands-of-time.mp4]
    ```
 
-   It asks for the hymn name, the subtitle (author / composer) and a background colour, then creates
+   It asks for the hymn name and the subtitle (author / composer), then creates
    a folder named after the hymn containing a copy of the audio, the video (hardlinked, so a multi-GB clip
    takes no extra space; copied if that's not possible) and a `slides.txt`. Your originals aren't moved.
 
@@ -26,7 +26,7 @@ Needs [uv](https://docs.astral.sh/uv/) and ffmpeg (`sudo apt install ffmpeg`).
    ```
    title: The Sands of Time Are Sinking
    subtitle: Anne R. Cousin, 1857
-   color: green
+   theme: hymnal
 
    [0:14]
    The sands of time are sinking;
@@ -45,9 +45,18 @@ Needs [uv](https://docs.astral.sh/uv/) and ffmpeg (`sudo apt install ffmpeg`).
    - Video lyrics: a verse longer than 4 lines is split automatically into pages of at most 4 lines
      (8 -> 4+4, 10 -> 4+3+3), and its time is divided between them by line count. For exact page
      timing, add your own `[m:ss]` marker in the middle of the verse where the next page should start.
-   - Slideshow only: drop a photo (jpg/png) into the hymn folder to use it as the intro background; otherwise
-     the intro uses the hymn's colour. `color` is one of the names in `COLORS` at the top of `hymn.py`, or any
-     `#hex` value.
+   - `theme`: `hymnal` (cream, dark red accents, Libre Caslon; the default), `night` (dark blue-grey, warm light
+     text, IM Fell English) or `frost` (pale grey, slate blue, Crimson Pro). Video lyrics use the theme's font but
+     always light text. The old `color:` line is ignored (with a note).
+   - Refrains: a slide whose text appears more than once is a refrain (accent colour, italic). Each slide gets a
+     small corner label (`VERSE 1`, `VERSE 2`, ..., `REFRAIN`). To choose the refrains yourself, write `refrain`
+     after their markers (`[1:09] refrain`); then only those are refrains.
+   - A refrain right after a verse is shown on the verse's page, one line below it, from the verse's marker (its
+     own marker then changes nothing), unless the page would get too full: then it gets its own page at its marker.
+     In videos that means verse + refrain together at most 4 lines.
+   - Slideshow: slides crossfade over the 0.5 s before each marker, so the new slide is fully in at its time (video
+     lyrics change the same way). Drop a photo (jpg/png) into the hymn folder to use it as the intro background
+     (the title sits on a soft band of the theme's colour).
 
 3. **Generate the video**:
 
@@ -107,6 +116,12 @@ Rendering takes about 1.5-1.8x realtime at 1080p on this machine (a 3-minute hym
 
   A landscape box should be 16:9 (e.g. `crop: 960,540,1920,1080`), a portrait one 9:16
   (e.g. `crop_portrait: 1312,0,1216,2160`). Crops must be at least 64 pixels on each side.
+
+## Fonts
+
+The themes' fonts are in `fonts/` (SIL Open Font License, see `fonts/OFL/`): Libre Caslon Text, IM Fell English
+and Crimson Pro, from [google/fonts](https://github.com/google/fonts). The two variable ones were saved as static
+Regular/Italic (weight 400) instances with fontTools.
 
 ## Audio quality
 

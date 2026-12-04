@@ -14,17 +14,11 @@ from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+from themes import DEFAULT, LABEL, LINE_HEIGHT, SUBTITLE, THEMES, TITLE, TRACKING, Page, font_path, labels, pages
+
 SIZE = W, H = 1920, 1080
 FPS = 30
-FONT = "Times New Roman"  # fontconfig picks the closest installed font (Liberation Serif on most Linux)
-COLORS = {  # new hymns rotate through these as the suggested default
-    "green": "#38761d",
-    "blue": "#1155cc",
-    "red": "#85200c",
-    "purple": "#5b3a9b",
-    "teal": "#134f5c",
-    "brown": "#7f4a12",
-}
+FADE = 0.5  # s: slideshow crossfade, ending at the [m:ss] marker
 AUDIO = {".wav", ".flac", ".aiff", ".aif", ".mp3", ".m4a", ".ogg", ".opus"}
 IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO = {".mp4", ".mov", ".m4v"}  # not .mkv: that is what we write, and an .mkv in a folder means "already built"
@@ -36,11 +30,17 @@ MIN_CROP = 64  # px: the smallest crop width/height
 TEMPLATE = """\
 title: {title}
 subtitle: {subtitle}
-color: {color}
+theme: hymnal
+
+# theme: the look of the slides: hymnal (cream paper, dark red titles; the default), night (dark blue-grey,
+# warm light text) or frost (pale grey, slate blue). Lyrics over a video always use light text.
 
 # Each [m:ss] marker starts a new slide at that time in the audio; the text under it is the slide.
 # The intro slide (title + subtitle) shows from 0:00 until the first marker.
 # A marker with no text under it shows the intro slide again.
+# A slide whose text appears more than once (a refrain) is shown in the accent colour, in italics, labelled
+# REFRAIN; the others are labelled VERSE 1, VERSE 2, ... To choose the refrains yourself, write "refrain" after
+# their markers, e.g. "[1:09] refrain": then only the slides marked so are refrains.
 # Organ piece with no verses? Delete everything below this line.
 # Optional: put a photo (jpg/png) in this folder to use it as the intro background.
 
@@ -70,47 +70,105 @@ Second verse
 """
 
 
+MIN_FIT = 0.8  # slideshow: a refrain joins its verse's page only if the page then needs no smaller text than this
+TEXT_AREA = W * 0.86, H * 0.78  # the most a slide's text may fill: clear of the corner label
+
+
 @cache
-def font_file(style):
-    return subprocess.check_output(["fc-match", "-f", "%{file}", f"{FONT}:{style}"], text=True)
+def font(theme, italic, size):
+    return ImageFont.truetype(font_path(theme, italic), size)
 
 
-def draw_text(img, text, cy, size, style="regular", box=False):
-    """Draw centred text at height cy, shrunk until it fits, on a black box or with a soft shadow."""
-    draw = ImageDraw.Draw(img)
-    while True:
-        kw = {
-            "font": ImageFont.truetype(font_file(style), size),
-            "anchor": "mm",
-            "align": "center",
-            "spacing": size * 0.55,
-        }
-        x0, y0, x1, y1 = draw.multiline_textbbox((W / 2, cy), text, **kw)
-        if size <= 24 or (x1 - x0 <= W * 0.92 and y1 - y0 <= H * 0.9):
-            break
+def fitted(groups, theme, size, rows=None):
+    """The largest size <= size (down to 24 px) at which groups [(lines, italic)] fit TEXT_AREA, rows lines high."""
+    rows = rows or sum(len(lines) for lines, _ in groups)
+    width, height = TEXT_AREA
+    while size > 24 and (
+        max(font(theme, italic, size).getlength(line) for lines, italic in groups for line in lines) > width
+        or rows * size * LINE_HEIGHT > height
+    ):
         size -= 2
-    if box:
-        pad = size * 0.2
-        draw.rectangle((x0 - pad, y0 - pad, x1 + pad, y1 + pad), fill="black")
-    else:
-        shadow = Image.new("RGBA", SIZE, (0, 0, 0, 0))
-        ImageDraw.Draw(shadow).multiline_text((W / 2 + 3, cy + 3), text, fill="black", **kw)
-        img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(4)))
-    draw.multiline_text((W / 2, cy), text, fill="white", **kw)
+    return size
 
 
-def intro_slide(meta, color, photo):
-    img = ImageOps.fit(Image.open(photo), SIZE).convert("RGBA") if photo else Image.new("RGBA", SIZE, color)
-    draw_text(img, meta["title"], H * 0.42, 100, box=True)
-    if meta.get("subtitle"):
-        draw_text(img, meta["subtitle"], H * 0.61, 56, style="italic", box=True)
-    return img.convert("RGB")
+def verse_size(verse, refrain, theme):
+    """Font size of a page with verse lines and, one line below, refrain lines (either may be empty)."""
+    groups = [(lines, italic) for lines, italic in [(verse, False), (refrain, True)] if lines]
+    return fitted(groups, theme, theme.size, len(verse) + len(refrain) + (1 if verse and refrain else 0))
 
 
-def verse_slide(text, color):
-    img = Image.new("RGBA", SIZE, color)
-    draw_text(img, text, H / 2, 74)
-    return img.convert("RGB")
+def draw_block(img, theme, groups, gap, band=None):
+    """Draw groups [(lines, italic, size, colour)] centred on the slide, gap px between groups.
+    band: draw them on a soft rounded box of this RGBA colour (photo background)."""
+    total = sum(len(lines) * size * LINE_HEIGHT for lines, _, size, _ in groups) + gap * (len(groups) - 1)
+    rows, y = [], H / 2 - total / 2
+    for lines, italic, size, colour in groups:
+        for line in lines:
+            # baseline 0.3 em below the middle of the line's box: mixed-case text looks vertically centred
+            rows.append((line, font(theme, italic, size), colour, y + size * LINE_HEIGHT / 2 + size * 0.3))
+            y += size * LINE_HEIGHT
+        y += gap
+    draw = ImageDraw.Draw(img)
+    if band:
+        boxes = [draw.textbbox((W / 2, y), line, font=f, anchor="ms") for line, f, _, y in rows]
+        x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        px, py = theme.size * 0.9, theme.size * 0.6
+        mask = Image.new("L", SIZE, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((x0 - px, y0 - py, x1 + px, y1 + py), theme.size * 0.4, fill=band[3])
+        img.paste(Image.new("RGBA", SIZE, band[:3]), mask=mask.filter(ImageFilter.GaussianBlur(theme.size * 0.08)))
+    for line, f, colour, y in rows:
+        draw.text((W / 2, y), line, font=f, fill=colour, anchor="ms")
+
+
+def draw_label(img, theme, text):
+    """The corner label: small capitals, letter-spaced, bottom right."""
+    f = font(theme, False, LABEL)
+    text = text.upper()
+    x = W - 72 - sum(f.getlength(c) for c in text) - LABEL * TRACKING * (len(text) - 1)
+    draw = ImageDraw.Draw(img)
+    for c in text:
+        draw.text((x, H - 60), c, font=f, fill=theme.label, anchor="ls")
+        x += f.getlength(c) + LABEL * TRACKING
+
+
+def intro_slide(meta, theme, photo=None):
+    """Title (accent) and subtitle (italic) on the theme's background, or over the photo on a soft band."""
+    img = Image.new("RGB", SIZE, theme.background)
+    if photo:
+        img = ImageOps.fit(ImageOps.exif_transpose(Image.open(photo)).convert("RGB"), SIZE)
+    groups = []
+    for text, italic, size, colour in [
+        (meta.get("title", ""), False, theme.size * TITLE, theme.accent),
+        (meta.get("subtitle", ""), True, theme.size * SUBTITLE, theme.lyrics),
+    ]:
+        if text.strip():
+            groups.append(([text], italic, fitted([([text], italic)], theme, round(size)), colour))
+    if groups:
+        band = (*ImageColor.getrgb(theme.background), 217) if photo else None
+        draw_block(img, theme, groups, theme.size * 0.5, band)
+    return img
+
+
+def verse_slide(page, theme):
+    """A themes.Page: verse lines (lyrics colour) and/or refrain lines (accent, italic), and its corner label."""
+    img = Image.new("RGB", SIZE, theme.background)
+    size = verse_size(page.verse, page.refrain, theme)
+    groups = [(page.verse, False, size, theme.lyrics), (page.refrain, True, size, theme.accent)]
+    draw_block(img, theme, [g for g in groups if g[0]], size * LINE_HEIGHT)  # the refrain sits one line below
+    if page.label:
+        draw_label(img, theme, page.label)
+    return img
+
+
+def theme_name(meta):
+    """The slides.txt 'theme:' (default hymnal); exits if unknown. Notes that an old 'color:' is ignored."""
+    if "color" in meta:
+        print(f"Note: 'color: {meta['color']}' in slides.txt is no longer used; set 'theme:' instead.")
+    name = meta.get("theme") or DEFAULT
+    if name not in THEMES:
+        sys.exit(f"slides.txt: 'theme: {name}' should be one of: {', '.join(THEMES)}")
+    return name
 
 
 def seconds(t):
@@ -119,10 +177,19 @@ def seconds(t):
 
 
 def parse(folder):
-    """Return (meta dict, [(start_seconds, slide_text), ...]) from slides.txt."""
-    head, *rest = re.split(r"^\[(.+?)\][^\n]*$", (folder / "slides.txt").read_text(), flags=re.M)
+    """Return (meta dict, [(start_seconds, slide_text), ...], refrains) from slides.txt.
+
+    refrains: per slide, whether its marker says "[m:ss] refrain"; None if no marker does (then refrains are
+    detected from repeated text, themes.labels()). Any other word after a marker is an error.
+    """
+    head, *rest = re.split(r"^\[(.+?)\]([^\n]*)$", (folder / "slides.txt").read_text(), flags=re.M)
     meta = dict(re.findall(r"^(\w+):[ \t]*(.*?)[ \t]*$", head, flags=re.M))
-    return meta, [(seconds(t), body.strip()) for t, body in zip(rest[::2], rest[1::2], strict=True)]
+    times, words, bodies = rest[::3], [w.strip() for w in rest[1::3]], rest[2::3]
+    for t, word in zip(times, words, strict=True):
+        if word and word.lower() != "refrain":
+            sys.exit(f"slides.txt: '[{t}] {word}': after a time only 'refrain' is allowed, e.g. '[{t}] refrain'")
+    refrains = [bool(w) for w in words] if any(words) else None
+    return meta, [(seconds(t), body.strip()) for t, body in zip(times, bodies, strict=True)], refrains
 
 
 def youtube_text(meta, verses):
@@ -147,9 +214,6 @@ def create(audio, video=None):
     if folder.exists():
         sys.exit(f"'{folder}/' already exists here: pick another name, or delete or rename that folder first")
     subtitle = input("Subtitle shown under the title (author / composer): ").strip()
-    default = list(COLORS)[len(list(Path().glob("*/slides.txt"))) % len(COLORS)]
-    color = input(f"Colour ({', '.join(COLORS)}, or #hex) [{default}]: ").strip() or default
-    ImageColor.getrgb(COLORS.get(color, color))  # fail now on a typo, not at generate time
     folder.mkdir()
     shutil.copy2(audio, folder)
     if video:
@@ -157,7 +221,7 @@ def create(audio, video=None):
             os.link(video, folder / video.name)  # videos can be GBs: share the file instead of copying it
         except OSError:  # different filesystem, or links not supported
             shutil.copy2(video, folder)
-    (folder / "slides.txt").write_text(TEMPLATE.format(title=title, subtitle=subtitle, color=color))
+    (folder / "slides.txt").write_text(TEMPLATE.format(title=title, subtitle=subtitle))
     print(f"\nCreated '{folder}/'. Edit '{folder}/slides.txt', then run `uv run hymn.py` to make the video.")
     if video:
         print(f"To check sync, framing and lyrics first: uv run hymn.py {shlex.quote(str(folder))} --preview 0:30+15")
@@ -300,7 +364,9 @@ def coverage(start, end, offset, drift, video_length):
     return first, last
 
 
-def make_video(folder, meta, slides, audio, video, duration, portrait=True, height=None, preview=None):
+def make_video(
+    folder, meta, slides, audio, video, duration, portrait=True, height=None, preview=None, theme=DEFAULT, tags=None
+):
     """Render the blurred lyrics video(s) from the folder's video; returns the output paths."""
     from lyrics import write_ass  # imported here because these modules import hymn
     from sync import MIN_CONFIDENCE, find_sync
@@ -352,7 +418,7 @@ def make_video(folder, meta, slides, audio, video, duration, portrait=True, heig
             sys.exit(f"slides.txt: '{CROP_KEYS[orientation]}': {e}")
         ass = subtitles / f"{orientation}.ass"
         style = {} if options["style"] is None else {"style": options["style"]}
-        write_ass(ass, meta, slides, duration, size, **style)
+        write_ass(ass, meta, slides, duration, size, theme=theme, labels=tags, **style)
         out = folder / (f"{name}.mkv" if orientation == "landscape" else f"{name} (portrait).mkv")
         section = f", {start:.1f}-{end:.1f}s" if preview else ""
         print(f"\nRendering '{out}' ({size[0]}x{size[1]}{section})", flush=True)
@@ -378,37 +444,76 @@ def make_video(folder, meta, slides, audio, video, duration, portrait=True, heig
     return outputs
 
 
-def slideshow(folder, meta, slides, audio, duration):
-    """Render the slides + audio video; returns its path."""
-    times = [0.0, *(t for t, _ in slides), duration]
+def slideshow_pages(slides, tags, duration, theme):
+    """The slideshow's pages, from 0:00: the intro first, consecutive identical pages merged into one."""
+    joined = pages(slides, tags, duration, lambda v, r: verse_size(v, r, theme) >= theme.size * MIN_FIT)
+    result = [Page(0.0, slides[0][0] if slides else duration, [], [], None)]
+    for page in joined:
+        if page[2:] == result[-1][2:]:
+            result[-1] = result[-1]._replace(end=page.end)
+        else:
+            result.append(page)
+    return result
+
+
+def crossfades(spans):
+    """Per boundary between consecutive spans: the crossfade length, FADE unless the outgoing span is shorter than 2x.
+
+    A fade ends at its boundary, so it runs inside the outgoing span: at most half of it, so that slide is shown in
+    full for at least half its span and the fade never starts before the previous one ended (or before 0)."""
+    return [min(FADE, (a[1] - a[0]) / 2) for a in spans[:-1]]
+
+
+def slideshow_command(images, spans, audio, duration, out):
+    """ffmpeg argv: image i shows over spans[i] (audio time); each crossfade ends at its boundary."""
+    before = [0.0, *crossfades(spans)]
+    inputs, graph, last = [], [], "[0:v]"
+    for i, (image, (start, end)) in enumerate(zip(images, spans, strict=True)):
+        length = end - start + before[i]  # each image starts with the fade into it, before its marker
+        inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{length:.6f}", "-i", str(image)]
+        graph.append(f"[{i}:v]format=yuv420p,setsar=1[s{i}]")
+        if i:
+            graph.append(
+                f"{last}[s{i}]xfade=transition=fade:duration={before[i]:.6f}:offset={start - before[i]:.6f}[x{i}]"
+            )
+            last = f"[x{i}]"
+        else:
+            last = "[s0]"
+    graph.append(f"{last}tpad=stop=-1:stop_mode=clone[v]")
+    return (
+        ["ffmpeg", "-y", "-loglevel", "warning", "-stats", *inputs, "-i", str(audio)]
+        + ["-filter_complex", ";".join(graph), "-map", "[v]", "-map", f"{len(images)}:a"]
+        + ["-r", str(FPS), "-c:v", "libx264", "-tune", "stillimage", "-crf", "18", "-pix_fmt", "yuv420p"]
+        + ["-c:a", "copy", "-t", f"{duration:.6f}", str(out)]  # audio is copied bit-for-bit, never re-encoded
+    )
+
+
+def slideshow(folder, meta, slides, audio, duration, theme=DEFAULT, tags=None):
+    """Render the slides + audio video; returns its path. tags: themes.labels() per slide."""
+    theme = THEMES[theme]
     out = folder / "slides"
     out.mkdir(exist_ok=True)
-    color = COLORS.get(meta.get("color"), meta.get("color", "green"))
+    for old in [*out.glob("*.png"), out / "concat.txt"]:
+        old.unlink(missing_ok=True)
     photo = next((p for p in sorted(folder.iterdir()) if p.suffix.lower() in IMAGES), None)
-    intro_slide(meta, color, photo).save(out / "00.png")
-    concat = []
-    for i, (_, text) in enumerate(slides, 1):
-        name = f"{i:02}.png" if text else "00.png"
-        if text:
-            verse_slide(text, color).save(out / name)
-        concat.append(name)
-    lines = [f"file '{n}'\nduration {b - a}\n" for n, a, b in zip(["00.png", *concat], times, times[1:], strict=False)]
-    lines.append(f"file '{(['00.png', *concat])[-1]}'\n")  # concat demuxer needs the last file repeated
-    (out / "concat.txt").write_text("".join(lines))
-
+    images, spans, made = [], [], {}
+    for page in slideshow_pages(slides, tags or labels(slides), duration, theme):
+        look = (tuple(page.verse), tuple(page.refrain), page.label)
+        if look not in made:  # a repeated page (e.g. the same refrain) reuses its image
+            made[look] = out / f"{len(made):02}.png"
+            slide = verse_slide(page, theme) if page.verse or page.refrain else intro_slide(meta, theme, photo)
+            slide.save(made[look])
+        images.append(made[look])
+        spans.append((page.start, page.end))
     video = folder / f"{folder.name}.mkv"
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "warning", "-stats"]
-        + ["-f", "concat", "-safe", "0", "-i", str(out / "concat.txt"), "-i", str(audio)]
-        + ["-vf", f"fps={FPS}", "-c:v", "libx264", "-tune", "stillimage", "-crf", "18", "-pix_fmt", "yuv420p"]
-        + ["-c:a", "copy", "-t", str(duration), str(video)],  # audio is copied bit-for-bit, never re-encoded
-        check=True,
-    )
+    subprocess.run(slideshow_command(images, spans, audio, duration, video), check=True)
     return video
 
 
 def generate(folder, portrait=True, height=None, preview=None):
-    meta, slides = parse(folder)
+    meta, slides, refrains = parse(folder)
+    theme = theme_name(meta)
+    tags = labels(slides, refrains)
     audio, video = media(folder)
     duration = probe_duration(audio)
     times = [0.0, *(t for t, _ in slides), duration]
@@ -417,13 +522,13 @@ def generate(folder, portrait=True, height=None, preview=None):
             f"Timings in '{folder}/slides.txt' must increase and fit in the audio ({duration:.0f}s): {times[1:-1]}"
         )
     if video:
-        outputs = make_video(folder, meta, slides, audio, video, duration, portrait, height, preview)
+        outputs = make_video(folder, meta, slides, audio, video, duration, portrait, height, preview, theme, tags)
     elif preview:
         sys.exit(f"--preview needs a video (mp4/mov/m4v) in '{folder}/'; without one it makes a slideshow")
     else:
         if height or not portrait:
             print("Note: --height and --no-portrait are for videos; this folder has none, so they're ignored.")
-        outputs = [slideshow(folder, meta, slides, audio, duration)]
+        outputs = [slideshow(folder, meta, slides, audio, duration, theme, tags)]
     wrote = "".join(f"\nWrote '{p}'" for p in outputs)
     if preview:
         return print(wrote)
