@@ -8,10 +8,10 @@ from lyrics import (
     MAX_LINES,
     PORTRAIT,
     ass_colour,
-    escape,
+    ass_escape,
     fit,
     measure,
-    pages,
+    split_lines,
     split_time,
     timestamp,
     write_ass,
@@ -59,12 +59,12 @@ def test_timestamp():
     assert timestamp(3725.5) == "1:02:05.50"
 
 
-def test_escape():
-    assert escape("a {b} c\\N d") == "a \\{b\\} c\\\u2060N d"
-    assert escape("Line one \nline two") == "Line one\\Nline two"
+def test_ass_escape():
+    assert ass_escape("a {b} c\\N d") == "a \\{b\\} c\\\u2060N d"
+    assert ass_escape("Line one \nline two") == "Line one\\Nline two"
 
 
-def test_escaped_in_events(tmp_path):
+def test_ass_escaped_in_events(tmp_path):
     (ev,) = events(tmp_path, [(0.0, "Höh {sei} Ehr\\N")])
     assert ev[3] == "Höh \\{sei\\} Ehr\\\u2060N"
 
@@ -75,7 +75,7 @@ def test_escaped_in_events(tmp_path):
 )
 def test_pages(n, sizes):
     lines = [str(i) for i in range(n)]
-    split = pages(lines)
+    split = split_lines(lines)
     assert [len(p) for p in split] == sizes and sum(split, []) == lines
     assert all(len(p) <= MAX_LINES for p in split)
 

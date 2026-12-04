@@ -131,7 +131,7 @@ def darken(dim: float) -> str:
     return f"lutyuv=y=16+(val-16)*{k}:u=128+(val-128)*{k}:v=128+(val-128)*{k}"
 
 
-def escape(value):
+def filter_escape(value):
     """Quote a filter option value (e.g. a path) for use inside -filter_complex."""
     for c in "\\':":
         value = value.replace(c, "\\" + c)  # option level
@@ -176,7 +176,9 @@ def build_command(
     if dim:
         graph += "," + darken(dim)
     if ass:  # the subtitles are in audio time: shift the clock to it while rendering them
-        subtitles = f"ass=filename={escape(str(ass))}:fontsdir={escape(str(FONTS))}"  # the themes' vendored fonts
+        subtitles = (
+            f"ass=filename={filter_escape(str(ass))}:fontsdir={filter_escape(str(FONTS))}"  # the themes' vendored fonts
+        )
         graph += f",setpts=PTS+{start:.6f}/TB,{subtitles},setpts=PTS-{start:.6f}/TB"
     return [
         *["ffmpeg", "-y", "-loglevel", "warning", "-stats"],

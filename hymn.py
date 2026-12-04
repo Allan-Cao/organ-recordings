@@ -518,8 +518,8 @@ def slideshow(folder, meta, slides, audio, duration, theme=DEFAULT, tags=None):
     theme = THEMES[theme]
     out = folder / "slides"
     out.mkdir(exist_ok=True)
-    for old in [*out.glob("*.png"), out / "concat.txt"]:
-        old.unlink(missing_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
     photo = next((p for p in sorted(folder.iterdir()) if p.suffix.lower() in IMAGES), None)
     images, spans, made = [], [], {}
     for page in slideshow_pages(slides, tags or labels(slides), duration, theme):

@@ -10,7 +10,7 @@ from typing import Literal
 
 from PIL import ImageFont
 
-from hymn import SIZE
+from hymn import FADE, SIZE
 from themes import DEFAULT, LABEL, LINE_HEIGHT, SUBTITLE, THEMES, TITLE, TRACKING, VIDEO_COLORS, ass_scale, font_path
 from themes import labels as slide_labels
 from themes import pages as theme_pages
@@ -19,7 +19,6 @@ Style = Literal["band", "shadow"]
 
 INTRO_ALONE = 8.0  # organ piece with no verses: show the title card this long
 INTRO_MIN = 1.0  # first verse later than this: show the title card until it starts
-FADE = 0.5  # seconds; between slides the text fades out then in, finishing at the marker
 MAX_LINES = 4  # a longer verse is split into balanced pages (8 -> 4+4, 5 -> 3+2, 10 -> 4+3+3)
 SHRINK = 0.75  # shrink a page to fit down to this fraction of its size; wrap lines that are still too wide
 # lyrics size at 1080p (short side) in theme lyrics sizes (sizes are em, px; title and subtitle as themes.py), vertical
@@ -59,13 +58,13 @@ def timestamp(t):
     return f"{cs // 360000}:{cs // 6000 % 60:02}:{cs // 100 % 60:02}.{cs % 100:02}"
 
 
-def escape(text):
+def ass_escape(text):
     """Literal text for an ASS event: neutralise override blocks/escapes, keep the typed line breaks."""
     text = text.replace("\\", "\\⁠").replace("{", "\\{").replace("}", "\\}")
     return "\\N".join(line.strip() for line in text.splitlines())
 
 
-def pages(lines, max_lines=MAX_LINES):
+def split_lines(lines, max_lines=MAX_LINES):
     """Split lines into the fewest pages of <= max_lines, as even as possible, longer pages first."""
     n = max(1, ceil(len(lines) / max_lines))
     sizes = [len(lines) // n + (i < len(lines) % n) for i in range(n)]
@@ -216,7 +215,7 @@ def write_ass(
             slides.append((page.start, page.end, ([("Verse", page.verse), ("Refrain", page.refrain)], 1, page.label)))
         else:
             name, lines = ("Verse", page.verse) if page.verse else ("Refrain", page.refrain)
-            parts = pages(lines)
+            parts = split_lines(lines)
             for (a, b), part in zip(split_time(page.start, page.end, [len(p) for p in parts]), parts, strict=True):
                 slides.append((a, b, ([(name, part)], 0, page.label)))
 
@@ -242,7 +241,7 @@ def write_ass(
             end -= fade_out
         shown.append((start, end, fade_in, fade_out))
 
-    def fad(i, steady=False):
+    def fade_tag(i, steady=False):
         """\\fad for slide i; steady (the band): 0 at a joined boundary, it stays."""
         *_, fade_in, fade_out = shown[i]
         into = 0 if steady and joined(i - 1, i) else fade_in
@@ -256,11 +255,11 @@ def write_ass(
         times = f"{timestamp(shown[i][0])},{timestamp(shown[i][1])}"
         rows, box = block(groups, gap)
         if style == "band":  # back-to-back pages: one steady band, resized at the cut while the text is out
-            events.append(f"Dialogue: 0,{times},Band,,0,0,0,,{{{fad(i, steady=True)}{band(box)}}}\n")
+            events.append(f"Dialogue: 0,{times},Band,,0,0,0,,{{{fade_tag(i, steady=True)}{band(box)}}}\n")
         for name, line, fs, y in rows:
             fs_ass = fs * ass_scale(font_of(name))
             events.append(f"Dialogue: 1,{times},{name},,0,0,0,,")
-            events.append(f"{{{fad(i)}\\fs{fs_ass:.2f}\\pos({w / 2:.0f},{y:.0f})}}{escape(line)}\n")
+            events.append(f"{{{fade_tag(i)}\\fs{fs_ass:.2f}\\pos({w / 2:.0f},{y:.0f})}}{ass_escape(line)}\n")
         if label:  # pages of one verse share one steady label
             if label_events and label_events[-1][2] == label and label_events[-1][1] == start:
                 label_events[-1] = (label_events[-1][0], end, label, label_events[-1][3], i)
@@ -271,7 +270,7 @@ def write_ass(
         start, into, end, out = shown[first][0], shown[first][2], shown[last][1], shown[last][3]
         events.append(f"Dialogue: 1,{timestamp(start)},{timestamp(end)},Label,,0,0,0,,")
         events.append(f"{{\\fad({round(into * 1000)},{round(out * 1000)})\\an{an}\\pos({w * lx:.0f},{h * ly:.0f})}}")
-        events.append(f"{escape(label.upper())}\n")
+        events.append(f"{ass_escape(label.upper())}\n")
 
     styles = [
         STYLE.format(

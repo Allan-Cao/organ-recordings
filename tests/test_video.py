@@ -5,7 +5,7 @@ import pytest
 
 from lyrics import write_ass
 from themes import FONTS
-from video import BT709, build_command, darken, escape, framing, output_size, probe_color, probe_size
+from video import BT709, build_command, darken, filter_escape, framing, output_size, probe_color, probe_size
 
 UHD, PHONE = (3840, 2160), (720, 1280)
 SDR = {"color_transfer": "bt709", "color_primaries": "bt709", "color_space": "bt709", "pix_fmt": "yuv420p"}
@@ -81,10 +81,12 @@ def test_graph_modes():
 
 def test_ass_path_escaping(tmp_path):
     ass = "/x/Allein Gott in der Höh, [1] it's.ass"
-    assert escape(ass) == "/x/Allein Gott in der Höh\\, \\[1\\] it\\\\\\'s.ass"
+    assert filter_escape(ass) == "/x/Allein Gott in der Höh\\, \\[1\\] it\\\\\\'s.ass"
     g = graph(build_command("v", "a", ass, "o", 0, 0, 10, start=3, source_size=PHONE, color=SDR))
-    fonts = escape(str(FONTS))
-    assert g.endswith(f",setpts=PTS+3.000000/TB,ass=filename={escape(ass)}:fontsdir={fonts},setpts=PTS-3.000000/TB[v]")
+    fonts = filter_escape(str(FONTS))
+    assert g.endswith(
+        f",setpts=PTS+3.000000/TB,ass=filename={filter_escape(ass)}:fontsdir={fonts},setpts=PTS-3.000000/TB[v]"
+    )
 
 
 def test_dim():
