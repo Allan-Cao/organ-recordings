@@ -23,6 +23,15 @@ def touch(folder, *names):
         (folder / name).write_bytes(b"")
 
 
+def test_parse_reads_bom_and_requires_title(tmp_path):
+    (tmp_path / "slides.txt").write_bytes("\ufefftitle: Café\n\n[0:05]\nVerse".encode())
+    meta, slides, _ = hymn.parse(tmp_path)
+    assert meta["title"] == "Café" and slides == [(5.0, "Verse")]
+    (tmp_path / "slides.txt").write_text("subtitle: S\n\n[0:05]\nVerse", encoding="utf-8")
+    with pytest.raises(SystemExit, match="needs a 'title:' line"):
+        hymn.parse(tmp_path)
+
+
 # --- slides.txt header -------------------------------------------------------------------------------------------
 
 

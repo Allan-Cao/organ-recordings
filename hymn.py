@@ -181,8 +181,10 @@ def parse(folder):
     refrains: per slide, whether its marker says "[m:ss] refrain"; None if no marker does (then refrains are
     detected from repeated text, themes.labels()). Any other word after a marker is an error.
     """
-    head, *rest = re.split(r"^\[(.+?)\]([^\n]*)$", (folder / "slides.txt").read_text(), flags=re.M)
+    head, *rest = re.split(r"^\[(.+?)\]([^\n]*)$", (folder / "slides.txt").read_text(encoding="utf-8-sig"), flags=re.M)
     meta = dict(re.findall(r"^(\w+):[ \t]*(.*?)[ \t]*$", head, flags=re.M))
+    if not meta.get("title"):
+        sys.exit(f"'{folder}/slides.txt' needs a 'title:' line at the top, e.g. 'title: Hark! The Herald Angels Sing'")
     times, words, bodies = rest[::3], [w.strip() for w in rest[1::3]], rest[2::3]
     for t, word in zip(times, words, strict=True):
         if word and word.lower() != "refrain":
@@ -220,7 +222,7 @@ def create(audio, video=None):
             os.link(video, folder / video.name)  # videos can be GBs: share the file instead of copying it
         except OSError:  # different filesystem, or links not supported
             shutil.copy2(video, folder)
-    (folder / "slides.txt").write_text(TEMPLATE.format(title=title, subtitle=subtitle))
+    (folder / "slides.txt").write_text(TEMPLATE.format(title=title, subtitle=subtitle), encoding="utf-8")
     print(f"\nCreated '{folder}/'. Edit '{folder}/slides.txt', then run `uv run hymn.py` to make the video.")
     if video:
         print(f"To check sync, framing and lyrics first: uv run hymn.py {shlex.quote(str(folder))} --preview 0:30+15")
@@ -556,7 +558,7 @@ def generate(folder, portrait=True, height=None, preview=None):
     if preview:
         return print(wrote)
     text = youtube_text(meta, [body for _, body in slides if body])
-    (folder / "youtube.txt").write_text(text)
+    (folder / "youtube.txt").write_text(text, encoding="utf-8")
     print(f"{wrote}\n\n--- YouTube title + description (saved to '{folder}/youtube.txt') ---\n{text}")
 
 

@@ -7,7 +7,7 @@ portrait 9:16, with the lyrics burnt in. User-facing docs: README.md.
 ## Modules
 
 - `hymn.py`: CLI and orchestration. `create()` sets up `hymns/<Title>/` (`HYMNS`, next to hymn.py, gitignored, not the cwd; the picker lists it; a folder path argument works anywhere) (copies the audio, hardlinks the video, writes
-  the `slides.txt` template); `parse()` reads slides.txt (header `key: value` lines + `[m:ss]` verse markers, a
+  the `slides.txt` template); `parse()` reads slides.txt (utf-8, BOM ok; exits without `title:`; header `key: value` lines + `[m:ss]` verse markers, a
   marker optionally followed by `refrain`; any other word exits) -> (meta, slides, refrains or None);
   `theme_name()` validates `theme:` (default hymnal); `video_options()` validates
   the video header keys (blur, dim, crop, crop_portrait, offset, drift, style); `generate()` builds the slideshow
