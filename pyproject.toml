@@ -9,7 +9,7 @@ authors = [{ name = "Allan Cao", email = "allan@allancao.ca" }]
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.0",
-    "pillow",
+    "pillow>=10.2",
 ]
 
 [project.urls]
